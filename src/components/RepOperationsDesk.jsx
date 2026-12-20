@@ -31,7 +31,7 @@ import {
   publishPrivateGrievanceToPublic
 } from '../services/db';
 import { LAB_FACILITIES } from '../data/mockData';
-import { isRepresentativeUser, OFFICIAL_REPRESENTATIVE_EMAIL } from '../services/auth';
+import { isRepresentativeUser } from '../services/auth';
 import { sanitizeTitle, sanitizeMultiline } from '../utils/security';
 
 export default function RepOperationsDesk({
@@ -41,6 +41,7 @@ export default function RepOperationsDesk({
   onSelectVaultToReply
 }) {
   const isRep = isRepresentativeUser(currentUser);
+  const isAdministrator = currentUser?.role === 'administrator';
 
   if (!isRep) {
     return (
@@ -48,9 +49,9 @@ export default function RepOperationsDesk({
         <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
           <Lock className="w-8 h-8" aria-hidden="true" />
         </div>
-        <h2 id="rep-restricted-heading" className="text-2xl font-bold text-navy-900 mb-2">Restricted Access: Representative Only</h2>
+        <h2 id="rep-restricted-heading" className="text-2xl font-bold text-navy-900 mb-2">Restricted Access: Department Staff Only</h2>
         <p className="text-slate-600 text-base leading-relaxed max-w-md mx-auto mb-6">
-          The Department Operations Desk is strictly restricted to the official ECE Department Representative (<code>{OFFICIAL_REPRESENTATIVE_EMAIL}</code>). Student accounts do not have triage, milestone progression, or ticket closure authority.
+          Only accounts assigned a representative or administrator role can access the department operations dashboard.
         </p>
       </section>
     );
@@ -100,7 +101,7 @@ export default function RepOperationsDesk({
       ...i,
       itemType: 'public',
       displayAuthor: i.studentName || 'ECE Student',
-      displayRoll: i.authorEmail?.split('@')[0]?.toUpperCase() || 'STUDENT',
+      displayRoll: i.hideIdentity || i.studentName?.includes('Anonymous') ? 'CONFIDENTIAL' : 'Student',
       isAnon: Boolean(i.hideIdentity || i.studentName?.includes('Anonymous')),
       locationOrTopic: i.lab || 'ECE Facility',
       engagementCount: i.upvotesCount || 0,
@@ -313,7 +314,7 @@ export default function RepOperationsDesk({
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-navy-900 text-white text-xs font-semibold">
               <ShieldCheck className="w-4 h-4 text-teal-400" aria-hidden="true" />
-              <span>Department Representative Operations Desk</span>
+              <span>{isAdministrator ? 'Admin Dashboard' : 'Department Representative Operations Desk'}</span>
             </div>
 
             {/* Desktop Main Heading */}
@@ -323,7 +324,7 @@ export default function RepOperationsDesk({
 
             {/* Body Text */}
             <p className="text-base text-slate-700 font-normal leading-relaxed">
-              Consolidated management console for the ECE Student Association Representative. Review all public complaints and private confidential grievances in one queue, update stages, mark issues to view public, and issue official closure stamps.
+              Review public complaints and private confidential grievances in one queue, update stages, publish approved issues, and close tickets.
             </p>
           </div>
 
@@ -331,7 +332,7 @@ export default function RepOperationsDesk({
             <div className="text-navy-900 font-bold text-sm">{currentUser?.email}</div>
             <div className="text-teal-700 font-sans mt-0.5 font-medium flex items-center justify-end gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-              <span>Verified Representative Access</span>
+              <span>{isAdministrator ? 'Verified Administrator Access' : 'Verified Representative Access'}</span>
             </div>
           </div>
         </div>
@@ -978,7 +979,7 @@ export default function RepOperationsDesk({
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
-                Recorded by: <strong className="text-navy-900">{currentUser?.email}</strong> (ECE Representative)
+                Recorded by: <strong className="text-navy-900">{currentUser?.email}</strong> ({isAdministrator ? 'ECE Administrator' : 'ECE Representative'})
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-3">

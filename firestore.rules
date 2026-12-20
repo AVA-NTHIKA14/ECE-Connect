@@ -2,114 +2,408 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function isInstitutionalUser() {
-      return isAuthenticated() && 
-        request.auth.token.email != null && 
+    function isVerifiedInstitutionalUser() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
         request.auth.token.email.matches('^.*@gecskp\\.ac\\.in$');
     }
 
-    function isEmailVerified() {
-      return isAuthenticated() && 
-        (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password');
-    }
-
-    function isRepresentative() {
-      return isAuthenticated() && (
-        request.auth.token.role == 'representative' ||
+    function isStaff() {
+      return isVerifiedInstitutionalUser() && (
         (exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'representative')
+          get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role
+            in ['representative', 'administrator'])
       );
     }
 
-    function isOwner(authorUid) {
-      return isAuthenticated() && request.auth.uid == authorUid;
+    function isOwner(userId) {
+      return isVerifiedInstitutionalUser() && request.auth.uid == userId;
     }
 
-    // Role registry: Managed exclusively by administrative process / Firebase Console
+    function validText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function validTimestamp(value) {
+      return value is string && value.size() > 0 && value.size() <= 40;
+    }
+
+    function validPublicStatusEntry(entry) {
+      return entry is map &&
+        entry.keys().hasOnly(['stage', 'note', 'updatedBy', 'updatedAt']) &&
+        entry.keys().hasAll(['stage', 'note', 'updatedBy', 'updatedAt']) &&
+        entry.stage in ['reported', 'acknowledged', 'in_progress', 'resolved', 'closed'] &&
+        validText(entry.note, 1500) &&
+        validText(entry.updatedBy, 120) &&
+        !entry.updatedBy.matches('.*@.*') &&
+        validTimestamp(entry.updatedAt);
+    }
+
+    function validProfile(data) {
+      return data.keys().hasOnly([
+          'email', 'displayName', 'rollNumber', 'semester', 'batchYear', 'role', 'createdAt'
+        ]) &&
+        data.keys().hasAll(['email', 'displayName', 'rollNumber', 'createdAt']) &&
+        data.email == request.auth.token.email &&
+        validText(data.displayName, 120) &&
+        validText(data.rollNumber, 64) &&
+        data.rollNumber.matches('^[A-Z0-9]+$') &&
+        (!('semester' in data) || data.semester == null || validText(data.semester, 32)) &&
+        (!('batchYear' in data) || data.batchYear == null || validText(data.batchYear, 32)) &&
+        (!('role' in data) || data.role == 'student') &&
+        validTimestamp(data.createdAt);
+    }
+
+    function validPublicIssue(data) {
+      return data.keys().hasOnly([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
+          'stage', 'isClosed', 'upvotesCount', 'commentsCount', 'authorUid',
+          'studentName', 'hideIdentity', 'createdAt', 'updatedAt',
+          'assignedRep', 'resolutionNotes', 'targetFixDate', 'statusHistory',
+          'originGrievanceId'
+        ]) &&
+        data.keys().hasAll([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
+          'stage', 'isClosed', 'upvotesCount', 'commentsCount', 'authorUid',
+          'studentName', 'hideIdentity', 'createdAt', 'updatedAt',
+          'assignedRep', 'resolutionNotes', 'targetFixDate', 'statusHistory'
+        ]) &&
+        validText(data.title, 120) &&
+        validText(data.description, 3000) &&
+        data.category in ['lab', 'classroom', 'facility', 'academics'] &&
+        validText(data.lab, 60) &&
+        validText(data.equipmentCode, 60) &&
+        data.urgency in ['normal', 'elevated', 'critical'] &&
+        data.stage in ['reported', 'acknowledged', 'in_progress', 'resolved', 'closed'] &&
+        data.isClosed is bool &&
+        data.isClosed == (data.stage == 'closed') &&
+        data.upvotesCount is int && data.upvotesCount >= 1 &&
+        data.commentsCount is int && data.commentsCount >= 0 &&
+        validText(data.authorUid, 128) &&
+        validText(data.studentName, 120) &&
+        !data.studentName.matches('.*@.*') &&
+        data.hideIdentity is bool &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt) &&
+        data.assignedRep == 'ece.rep@gecskp.ac.in' &&
+        (data.resolutionNotes == null || data.resolutionNotes is string) &&
+        (data.targetFixDate == null || data.targetFixDate is string) &&
+        data.statusHistory is list &&
+        data.statusHistory.size() == 1 &&
+        validPublicStatusEntry(data.statusHistory[0]);
+    }
+
+    function isValidStudentPublicIssue(data) {
+      return data.authorUid == request.auth.uid &&
+        data.stage == 'reported' &&
+        data.isClosed == false &&
+        data.upvotesCount == 1 &&
+        data.commentsCount == 0 &&
+        (
+          (data.hideIdentity &&
+            data.studentName == 'ECE Student (Anonymous)') ||
+          (!data.hideIdentity &&
+            data.studentName != 'ECE Student (Anonymous)')
+        ) &&
+        !('originGrievanceId' in data);
+    }
+
+    function isValidTransferredPublicIssue(data) {
+      let grievancePath = /databases/$(database)/documents/private_grievances/$(data.originGrievanceId);
+      return isStaff() &&
+        'originGrievanceId' in data &&
+        data.upvotesCount == 1 &&
+        data.commentsCount == 0 &&
+        exists(grievancePath) &&
+        data.authorUid == get(grievancePath).data.authorUid &&
+        (
+          (data.hideIdentity &&
+            data.studentName == 'ECE Student (Anonymous)') ||
+          (!data.hideIdentity &&
+            (data.studentName == get(grievancePath).data.authorName ||
+              (get(grievancePath).data.authorName.matches('.*@.*') &&
+                data.studentName == 'ECE Student')))
+        );
+    }
+
+    function validVoteCounterUpdate(issueId) {
+      let votePath = /databases/$(database)/documents/public_issues/$(issueId)/votes/$(request.auth.uid);
+      return isVerifiedInstitutionalUser() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotesCount', 'updatedAt']) &&
+        request.resource.data.upvotesCount is int &&
+        request.resource.data.upvotesCount >= 0 &&
+        validTimestamp(request.resource.data.updatedAt) &&
+        (
+          (!exists(votePath) &&
+            existsAfter(votePath) &&
+            getAfter(votePath).data.uid == request.auth.uid &&
+            request.resource.data.upvotesCount == resource.data.upvotesCount + 1) ||
+          (exists(votePath) &&
+            !existsAfter(votePath) &&
+            request.resource.data.upvotesCount == resource.data.upvotesCount - 1)
+        );
+    }
+
+    function validCommentCounterUpdate() {
+      return isVerifiedInstitutionalUser() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+        request.resource.data.commentsCount is int &&
+        request.resource.data.commentsCount == resource.data.commentsCount + 1 &&
+        validTimestamp(request.resource.data.updatedAt);
+    }
+
+    function validStaffIssueUpdate() {
+      return isStaff() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'stage', 'isClosed', 'closedAt', 'closedBy', 'resolutionNotes',
+          'targetFixDate', 'updatedAt', 'statusHistory'
+        ]) &&
+        request.resource.data.stage in ['reported', 'acknowledged', 'in_progress', 'resolved', 'closed'] &&
+        request.resource.data.isClosed is bool &&
+        request.resource.data.isClosed == (request.resource.data.stage == 'closed') &&
+        validTimestamp(request.resource.data.updatedAt) &&
+        (request.resource.data.resolutionNotes == null ||
+          request.resource.data.resolutionNotes is string) &&
+        (request.resource.data.targetFixDate == null ||
+          request.resource.data.targetFixDate is string) &&
+        request.resource.data.statusHistory is list &&
+        request.resource.data.statusHistory.size() <= 100 &&
+        request.resource.data.statusHistory.size() == resource.data.statusHistory.size() + 1 &&
+        validPublicStatusEntry(
+          request.resource.data.statusHistory[request.resource.data.statusHistory.size() - 1]
+        ) &&
+        (!('closedBy' in request.resource.data) ||
+          (validText(request.resource.data.closedBy, 120) &&
+            !request.resource.data.closedBy.matches('.*@.*')));
+    }
+
+    function validOwnerIssueUpdate() {
+      return isOwner(resource.data.authorUid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency', 'updatedAt'
+        ]) &&
+        validText(request.resource.data.title, 120) &&
+        validText(request.resource.data.description, 3000) &&
+        request.resource.data.category in ['lab', 'classroom', 'facility', 'academics'] &&
+        validText(request.resource.data.lab, 60) &&
+        validText(request.resource.data.equipmentCode, 60) &&
+        request.resource.data.urgency in ['normal', 'elevated', 'critical'] &&
+        validTimestamp(request.resource.data.updatedAt);
+    }
+
+    function validPrivateGrievance(data) {
+      return data.keys().hasOnly([
+          'title', 'category', 'urgency', 'isAnonymous', 'status', 'stage',
+          'isClosed', 'authorUid', 'authorEmail', 'realAuthorEmail', 'authorName',
+          'subjectRoll', 'semester', 'createdAt', 'updatedAt', 'assignedRep',
+          'resolutionNotes', 'messagesCount', 'statusHistory', 'targetFixDate',
+          'closedAt', 'closedBy', 'isPubliclyViewable', 'publicIssueId'
+        ]) &&
+        data.keys().hasAll([
+          'title', 'category', 'urgency', 'isAnonymous', 'status', 'stage',
+          'isClosed', 'authorUid', 'authorEmail', 'realAuthorEmail', 'authorName',
+          'subjectRoll', 'semester', 'createdAt', 'updatedAt', 'assignedRep',
+          'resolutionNotes', 'messagesCount', 'statusHistory'
+        ]) &&
+        validText(data.title, 120) &&
+        data.category in ['attendance', 'academics', 'medical', 'welfare', 'personal'] &&
+        data.urgency in ['normal', 'elevated', 'critical'] &&
+        data.isAnonymous is bool &&
+        data.status is string &&
+        data.status == 'active' &&
+        data.stage == 'reported' &&
+        data.isClosed is bool &&
+        data.isClosed == false &&
+        validText(data.authorUid, 128) &&
+        validText(data.authorEmail, 254) &&
+        data.realAuthorEmail == request.auth.token.email &&
+        validText(data.authorName, 120) &&
+        validText(data.subjectRoll, 64) &&
+        (data.semester == null || validText(data.semester, 32)) &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt) &&
+        data.assignedRep == 'ece.rep@gecskp.ac.in' &&
+        (data.resolutionNotes == null || data.resolutionNotes is string) &&
+        data.messagesCount is int && data.messagesCount == 1 &&
+        data.statusHistory is list &&
+        data.statusHistory.size() > 0 &&
+        data.statusHistory.size() <= 100 &&
+        data.statusHistory[0].stage == 'reported' &&
+        validTimestamp(data.statusHistory[0].updatedAt) &&
+        (!('targetFixDate' in data) || data.targetFixDate == null || data.targetFixDate is string) &&
+        (!('closedAt' in data) || data.closedAt is string) &&
+        (!('closedBy' in data) || data.closedBy is string) &&
+        (!('isPubliclyViewable' in data) || data.isPubliclyViewable is bool) &&
+        (!('publicIssueId' in data) || data.publicIssueId is string) &&
+        (
+          (data.isAnonymous &&
+            data.authorEmail == 'anonymous@confidential.gecskp' &&
+            data.authorName == 'Anonymous Student' &&
+            data.subjectRoll == 'CONFIDENTIAL' &&
+            data.semester == null) ||
+          (!data.isAnonymous &&
+            data.authorEmail == request.auth.token.email)
+        );
+    }
+
+    function validPrivateGrievanceStatusUpdate() {
+      return isStaff() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'stage', 'status', 'isClosed', 'closedAt', 'closedBy', 'resolutionNotes',
+          'targetFixDate', 'updatedAt', 'statusHistory'
+        ]) &&
+        request.resource.data.stage in ['reported', 'acknowledged', 'in_progress', 'resolved', 'closed'] &&
+        request.resource.data.status is string &&
+        request.resource.data.isClosed is bool &&
+        request.resource.data.isClosed == (request.resource.data.stage == 'closed') &&
+        validTimestamp(request.resource.data.updatedAt) &&
+        (request.resource.data.resolutionNotes == null ||
+          request.resource.data.resolutionNotes is string) &&
+        (request.resource.data.targetFixDate == null ||
+          request.resource.data.targetFixDate is string) &&
+        request.resource.data.statusHistory is list &&
+        request.resource.data.statusHistory.size() <= 100;
+    }
+
+    function validMessageCounterUpdate() {
+      return (isStaff() || isOwner(resource.data.authorUid)) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messagesCount', 'updatedAt']) &&
+        request.resource.data.messagesCount is int &&
+        request.resource.data.messagesCount == resource.data.messagesCount + 1 &&
+        validTimestamp(request.resource.data.updatedAt);
+    }
+
+    function validPublishUpdate() {
+      return isStaff() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isPubliclyViewable', 'publicIssueId', 'updatedAt', 'statusHistory'
+        ]) &&
+        request.resource.data.isPubliclyViewable == true &&
+        validText(request.resource.data.publicIssueId, 128) &&
+        validTimestamp(request.resource.data.updatedAt) &&
+        request.resource.data.statusHistory is list &&
+        request.resource.data.statusHistory.size() <= 100;
+    }
+
+    // Role documents are provisioned only by trusted administrators or the Admin SDK.
     match /roles/{userId} {
-      allow read: if isAuthenticated();
-      allow write: if false; // Only manageable through Firebase Admin SDK or Console
+      allow read: if isVerifiedInstitutionalUser() && request.auth.uid == userId;
+      allow write: if false;
     }
 
-    // User profiles
+    // Profiles are private to the verified owner and authorized department staff.
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && request.auth.uid == userId;
+      allow read: if isVerifiedInstitutionalUser() &&
+        (request.auth.uid == userId || isStaff());
+      allow create: if isVerifiedInstitutionalUser() &&
+        request.auth.uid == userId &&
+        validProfile(request.resource.data);
+      allow update: if isVerifiedInstitutionalUser() &&
+        request.auth.uid == userId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']) &&
+        validProfile(request.resource.data);
       allow delete: if false;
     }
 
     // Public Community Wall Issues
     match /public_issues/{issueId} {
-      // Anyone can read public issues on the community complaint wall
       allow read: if true;
 
-      // Verified students can report a public issue
-      allow create: if isInstitutionalUser() &&
-        request.resource.data.authorUid == request.auth.uid &&
-        request.resource.data.stage == 'reported' &&
-        request.resource.data.isClosed == false;
+      allow create: if isVerifiedInstitutionalUser() &&
+        validPublicIssue(request.resource.data) &&
+        (
+          isValidStudentPublicIssue(request.resource.data) ||
+          isValidTransferredPublicIssue(request.resource.data)
+        );
 
-      // Status, stage, and closure updates are restricted to authorized representatives.
-      // Complainants can only update details if not closed and only specific non-status fields.
-      allow update: if isRepresentative() || (
-        isOwner(resource.data.authorUid) &&
-        resource.data.isClosed == false &&
-        request.resource.data.stage == resource.data.stage &&
-        request.resource.data.isClosed == resource.data.isClosed
-      );
-
-      // Prevent accidental or malicious permanent deletion
+      allow update: if validStaffIssueUpdate() ||
+        validOwnerIssueUpdate() ||
+        validVoteCounterUpdate(issueId) ||
+        validCommentCounterUpdate();
       allow delete: if false;
 
-      // Subcollection: Votes (+1 Affects Me)
-      // Anyone can read vote counts; voting requires institutional authentication
       match /votes/{userId} {
-        allow read: if true;
-        allow create, delete: if isInstitutionalUser() && request.auth.uid == userId;
+        allow read: if isVerifiedInstitutionalUser() &&
+          (request.auth.uid == userId || isStaff());
+        allow create: if isVerifiedInstitutionalUser() &&
+          request.auth.uid == userId &&
+          existsAfter(/databases/$(database)/documents/public_issues/$(issueId)) &&
+          request.resource.data.keys().hasOnly(['uid', 'votedAt']) &&
+          request.resource.data.keys().hasAll(['uid', 'votedAt']) &&
+          request.resource.data.uid == request.auth.uid &&
+          validTimestamp(request.resource.data.votedAt);
+        allow delete: if isVerifiedInstitutionalUser() &&
+          request.auth.uid == userId;
         allow update: if false;
       }
 
-      // Subcollection: Comments / Community Observations
-      // Anyone can read comments; posting requires institutional authentication
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if isInstitutionalUser() && 
-          request.resource.data.authorUid == request.auth.uid;
-        allow update, delete: if isRepresentative() || 
-          (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+        allow create: if isVerifiedInstitutionalUser() &&
+          request.resource.data.keys().hasOnly([
+            'id', 'text', 'authorUid', 'authorName', 'createdAt'
+          ]) &&
+          request.resource.data.keys().hasAll([
+            'id', 'text', 'authorUid', 'authorName', 'createdAt'
+          ]) &&
+          validText(request.resource.data.text, 1000) &&
+          request.resource.data.authorUid == request.auth.uid &&
+          validText(request.resource.data.authorName, 120) &&
+          !request.resource.data.authorName.matches('.*@.*') &&
+          validTimestamp(request.resource.data.createdAt);
+        allow update: if (isStaff() || isOwner(resource.data.authorUid)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']) &&
+          validText(request.resource.data.text, 1000);
+        allow delete: if isStaff() || isOwner(resource.data.authorUid);
       }
     }
 
     // Confidential Grievances (Private Vault)
     match /private_grievances/{grievanceId} {
-      // Strictly restricted to the complaint owner or verified representatives
-      allow read: if isRepresentative() || isOwner(resource.data.authorUid);
-
-      // Verified students can create their own private grievances
-      allow create: if isInstitutionalUser() &&
-        request.resource.data.authorUid == request.auth.uid;
-
-      // Updates restricted to the owner (if not closed) or authorized representative
-      allow update: if isRepresentative() || (
-        isOwner(resource.data.authorUid) && 
-        resource.data.isClosed == false &&
-        request.resource.data.stage == resource.data.stage
-      );
-
+      allow read: if isStaff() || isOwner(resource.data.authorUid);
+      allow create: if isVerifiedInstitutionalUser() &&
+        request.resource.data.authorUid == request.auth.uid &&
+        validPrivateGrievance(request.resource.data);
+      allow update: if validPrivateGrievanceStatusUpdate() ||
+        validMessageCounterUpdate() ||
+        validPublishUpdate();
       allow delete: if false;
 
-      // Subcollection: 2-Way Private Messages
       match /messages/{messageId} {
-        allow read: if isRepresentative() || 
-          isOwner(get(/databases/$(database)/documents/private_grievances/$(grievanceId)).data.authorUid);
-        allow create: if (isRepresentative() || 
-          isOwner(get(/databases/$(database)/documents/private_grievances/$(grievanceId)).data.authorUid)) &&
-          request.resource.data.senderUid == request.auth.uid;
+        function parentGrievance() {
+          let grievancePath = /databases/$(database)/documents/private_grievances/$(grievanceId);
+          return exists(grievancePath) ? get(grievancePath) : getAfter(grievancePath);
+        }
+
+        function canAccessParentGrievance() {
+          let grievance = parentGrievance();
+          return isStaff() || isOwner(grievance.data.authorUid);
+        }
+
+        allow read: if canAccessParentGrievance();
+        allow create: if canAccessParentGrievance() &&
+          request.resource.data.keys().hasOnly([
+            'senderUid', 'senderRole', 'senderLabel', 'content', 'attachments', 'createdAt'
+          ]) &&
+          request.resource.data.keys().hasAll([
+            'senderUid', 'senderRole', 'senderLabel', 'content', 'attachments', 'createdAt'
+          ]) &&
+          request.resource.data.senderUid == request.auth.uid &&
+          (
+            (request.resource.data.senderRole == 'student' &&
+              request.auth.uid == parentGrievance().data.authorUid) ||
+            (request.resource.data.senderRole == 'rep' && isStaff())
+          ) &&
+          validText(request.resource.data.senderLabel, 120) &&
+          validText(request.resource.data.content, 2000) &&
+          request.resource.data.attachments is list &&
+          request.resource.data.attachments.size() <= 10 &&
+          validTimestamp(request.resource.data.createdAt);
         allow update, delete: if false;
       }
     }

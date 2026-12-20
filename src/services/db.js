@@ -10,24 +10,30 @@ import {
   orderBy,
   onSnapshot,
   increment,
-  runTransaction
+  runTransaction,
+  writeBatch
 } from 'firebase/firestore';
-import { auth, db, isFirebaseConfigured } from './firebase.js';
-import { isRepresentativeUser, OFFICIAL_REPRESENTATIVE_EMAIL } from './auth.js';
+import { auth, db, firebaseConfigError, isFirebaseConfigured } from './firebase.js';
+import { isRepresentativeUser } from './auth.js';
 import { sanitizeTitle, sanitizeMultiline, sanitizeRoomOrCode } from '../utils/security.js';
 
 function verifyRepresentative(currentUser) {
   if (!isRepresentativeUser(currentUser)) {
-    throw new Error(
-      `Access Denied: Only the official ECE Department Representative (${OFFICIAL_REPRESENTATIVE_EMAIL}) is authorized to perform this operation.`
-    );
+    throw new Error('Access denied: only authorized department staff can perform this operation.');
   }
+}
+
+function getPublicStaffLabel(currentUser) {
+  return currentUser?.role === 'administrator'
+    ? 'ECE Department Administrator'
+    : 'ECE Department Representative';
 }
 
 // Local storage keys for offline/demo/fallback mode
 const STORAGE_PUBLIC_ISSUES = 'ece_connect_public_issues_v1';
 const STORAGE_PRIVATE_GRIEVANCES = 'ece_connect_private_grievances_v1';
 const STORAGE_VOTES = 'ece_connect_user_votes_v1';
+const developmentDemoEnabled = import.meta.env?.DEV === true && !isFirebaseConfigured;
 
 // Reactive internal pub-sub listeners for real-time local updates
 const changeListeners = new Set();
@@ -79,16 +85,83 @@ function setLocal(key, val) {
   } catch (_) {}
 }
 
+function getPrivateGrievancesLocal() {
+  if (!developmentDemoEnabled) return [];
+  return getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
+}
+
+function setPrivateGrievancesLocal(grievances) {
+  if (!developmentDemoEnabled) return;
+  setLocal(STORAGE_PRIVATE_GRIEVANCES, grievances);
+}
+
+if (!developmentDemoEnabled && typeof window !== 'undefined') {
+  try {
+    window.localStorage.removeItem(STORAGE_PRIVATE_GRIEVANCES);
+  } catch (error) {
+    console.error('Unable to clear the legacy confidential grievance cache.', error);
+  }
+}
+
+function containsEmailAddress(value) {
+  return typeof value === 'string' && value.includes('@');
+}
+
+function redactPublicCommentPII(comment) {
+  const safeComment = { ...comment };
+  delete safeComment.authorEmail;
+  if (containsEmailAddress(safeComment.authorName)) {
+    safeComment.authorName = 'ECE Student';
+  }
+  return safeComment;
+}
+
+function redactPublicIssuePII(issue) {
+  const safeIssue = { ...issue };
+  delete safeIssue.authorEmail;
+  if (containsEmailAddress(safeIssue.studentName)) {
+    safeIssue.studentName = safeIssue.hideIdentity ? 'ECE Student (Anonymous)' : 'ECE Student';
+  }
+  if (containsEmailAddress(safeIssue.closedBy)) {
+    safeIssue.closedBy = 'ECE Department Staff';
+  }
+  if (Array.isArray(safeIssue.statusHistory)) {
+    safeIssue.statusHistory = safeIssue.statusHistory.map((entry) => {
+      if (!entry || typeof entry !== 'object' || !containsEmailAddress(entry.updatedBy)) return entry;
+      return { ...entry, updatedBy: 'ECE Department Staff' };
+    });
+  }
+  if (Array.isArray(safeIssue.comments)) {
+    safeIssue.comments = safeIssue.comments.map(redactPublicCommentPII);
+  }
+  return safeIssue;
+}
+
+if (typeof window !== 'undefined') {
+  const cachedIssues = getLocal(STORAGE_PUBLIC_ISSUES, null);
+  if (Array.isArray(cachedIssues)) {
+    try {
+      window.localStorage.setItem(
+        STORAGE_PUBLIC_ISSUES,
+        JSON.stringify(cachedIssues.map(redactPublicIssuePII))
+      );
+    } catch (error) {
+      console.error('Unable to redact the legacy public issue cache.', error);
+    }
+  }
+}
+
 /**
  * Reconciles remote Firestore snapshot issues with local cache.
  * Preserves local status overrides (e.g. stage updates, closures, local issues).
  */
 function mergePublicIssues(firestoreIssues = []) {
-  const localIssues = getLocal(STORAGE_PUBLIC_ISSUES, []);
+  const localIssues = getLocal(STORAGE_PUBLIC_ISSUES, []).map(redactPublicIssuePII);
   const map = new Map();
 
   firestoreIssues.forEach((item) => {
-    map.set(item.id, item);
+    const safeItem = redactPublicIssuePII(item);
+    map.set(safeItem.id, safeItem);
   });
 
   localIssues.forEach((localItem) => {
@@ -116,7 +189,7 @@ function mergePublicIssues(firestoreIssues = []) {
  * Reconciles remote Firestore snapshot grievances with local cache.
  */
 function mergePrivateGrievances(firestoreGrievances = []) {
-  const localGrievances = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
+  const localGrievances = getPrivateGrievancesLocal();
   const map = new Map();
 
   firestoreGrievances.forEach((item) => {
@@ -137,9 +210,7 @@ function mergePrivateGrievances(firestoreGrievances = []) {
   });
 
   const merged = Array.from(map.values());
-  try {
-    localStorage.setItem(STORAGE_PRIVATE_GRIEVANCES, JSON.stringify(merged));
-  } catch (_) {}
+  setPrivateGrievancesLocal(merged);
   return merged;
 }
 
@@ -310,7 +381,10 @@ export async function createPublicIssue(data, currentUser) {
 
   const now = new Date().toISOString();
   const isAnonymous = Boolean(data.hideIdentity);
-  const studentName = isAnonymous ? 'ECE Student (Anonymous)' : (currentUser.displayName || currentUser.rollNumber);
+  const submittedName = currentUser.displayName || currentUser.rollNumber || 'ECE Student';
+  const studentName = isAnonymous
+    ? 'ECE Student (Anonymous)'
+    : (containsEmailAddress(submittedName) ? 'ECE Student' : submittedName);
 
   const cleanTitle = sanitizeTitle(data.title);
   const cleanDescription = sanitizeMultiline(data.description);
@@ -330,8 +404,8 @@ export async function createPublicIssue(data, currentUser) {
     upvotesCount: 1, // Author automatically supports their own submission
     commentsCount: 0,
     authorUid: currentUser.uid,
-    authorEmail: currentUser.email,
     studentName,
+    hideIdentity: isAnonymous,
     createdAt: now,
     updatedAt: now,
     assignedRep: 'ece.rep@gecskp.ac.in',
@@ -341,38 +415,44 @@ export async function createPublicIssue(data, currentUser) {
       {
         stage: 'reported',
         note: 'Issue officially submitted to the ECE Department Community Wall.',
-        updatedBy: currentUser.rollNumber || currentUser.email,
+        updatedBy: isAnonymous
+          ? 'Anonymous Student'
+          : (containsEmailAddress(currentUser.rollNumber) ? 'ECE Student' : (currentUser.rollNumber || 'ECE Student')),
         updatedAt: now
       }
     ]
   };
 
-  // Instant local cache sync for offline/demo resiliency
   const localId = `PUB-${Date.now().toString(36).toUpperCase()}`;
   const localIssue = { id: localId, ...issuePayload };
-  const all = getLocal(STORAGE_PUBLIC_ISSUES, []);
-  setLocal(STORAGE_PUBLIC_ISSUES, [localIssue, ...all]);
-
-  const userVotes = getLocal(STORAGE_VOTES, {});
-  userVotes[`${localId}_${currentUser.uid}`] = true;
-  setLocal(STORAGE_VOTES, userVotes);
 
   if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    if (!developmentDemoEnabled) {
+      throw new Error('Firebase is unavailable; the issue was not submitted.');
+    }
+
+    const all = getLocal(STORAGE_PUBLIC_ISSUES, []);
+    setLocal(STORAGE_PUBLIC_ISSUES, [localIssue, ...all]);
+    const userVotes = getLocal(STORAGE_VOTES, {});
+    userVotes[`${localId}_${currentUser.uid}`] = true;
+    setLocal(STORAGE_VOTES, userVotes);
     return localIssue;
   }
 
-  try {
-    const docRef = await addDoc(collection(db, 'public_issues'), issuePayload);
-    try {
-      await addDoc(collection(db, 'public_issues', docRef.id, 'votes'), {
-        uid: currentUser.uid,
-        votedAt: now
-      });
-    } catch (_) {}
-    return { id: docRef.id, ...issuePayload };
-  } catch (_) {
-    return localIssue;
-  }
+  const issueRef = doc(collection(db, 'public_issues'));
+  const voteRef = doc(db, 'public_issues', issueRef.id, 'votes', currentUser.uid);
+  const batch = writeBatch(db);
+  batch.set(issueRef, issuePayload);
+  batch.set(voteRef, { uid: currentUser.uid, votedAt: now });
+  await batch.commit();
+
+  const savedIssue = { id: issueRef.id, ...issuePayload };
+  const all = getLocal(STORAGE_PUBLIC_ISSUES, []);
+  setLocal(STORAGE_PUBLIC_ISSUES, [savedIssue, ...all]);
+  const userVotes = getLocal(STORAGE_VOTES, {});
+  userVotes[`${issueRef.id}_${currentUser.uid}`] = true;
+  setLocal(STORAGE_VOTES, userVotes);
+  return savedIssue;
 }
 
 /**
@@ -477,12 +557,12 @@ export async function addPublicComment(issueId, text, currentUser) {
   if (!cleanText) throw new Error('Comment cannot be empty.');
 
   const now = new Date().toISOString();
+  const submittedName = currentUser.displayName || currentUser.rollNumber || 'ECE Student';
   const commentPayload = {
     id: `c-${Date.now()}`,
     text: cleanText,
     authorUid: currentUser.uid,
-    authorEmail: currentUser.email,
-    authorName: currentUser.displayName || currentUser.rollNumber,
+    authorName: containsEmailAddress(submittedName) ? 'ECE Student' : submittedName,
     createdAt: now
   };
 
@@ -525,7 +605,7 @@ export function subscribeComments(issueId, onData) {
   const emitLocal = () => {
     const all = getLocal(STORAGE_PUBLIC_ISSUES, []);
     const issue = all.find((i) => i.id === issueId);
-    onData(issue?.comments || []);
+    onData((issue?.comments || []).map(redactPublicCommentPII));
   };
 
   emitLocal();
@@ -547,7 +627,7 @@ export function subscribeComments(issueId, onData) {
         const comments = snapshot.docs.map((d) => ({
           id: d.id,
           ...d.data()
-        }));
+        })).map(redactPublicCommentPII);
         if (comments.length > 0) {
           onData(comments);
         } else {
@@ -584,7 +664,7 @@ export async function updateIssueStage(issueId, newStage, note, targetFixDate, c
   const historyEntry = {
     stage: newStage,
     note: cleanNote || `Status updated to ${newStage.replace('_', ' ')}.`,
-    updatedBy: currentUser.email,
+    updatedBy: getPublicStaffLabel(currentUser),
     updatedAt: now
   };
 
@@ -655,8 +735,8 @@ export async function closeIssueWithToken(issueId, resolutionNotes, currentUser)
   const now = new Date().toISOString();
   const historyEntry = {
     stage: 'closed',
-    note: `[OFFICIALLY CLOSED] ${cleanNotes}`,
-    updatedBy: currentUser.email,
+    note: `[OFFICIALLY CLOSED] ${cleanNotes}`.slice(0, 1500),
+    updatedBy: getPublicStaffLabel(currentUser),
     updatedAt: now
   };
 
@@ -671,7 +751,7 @@ export async function closeIssueWithToken(issueId, resolutionNotes, currentUser)
         stage: 'closed',
         isClosed: true,
         closedAt: now,
-        closedBy: currentUser.email,
+        closedBy: getPublicStaffLabel(currentUser),
         resolutionNotes: cleanNotes,
         updatedAt: now,
         statusHistory: [...(issue.statusHistory || []), historyEntry]
@@ -686,7 +766,7 @@ export async function closeIssueWithToken(issueId, resolutionNotes, currentUser)
       stage: 'closed',
       isClosed: true,
       closedAt: now,
-      closedBy: currentUser.email,
+      closedBy: getPublicStaffLabel(currentUser),
       resolutionNotes: cleanNotes,
       updatedAt: now,
       statusHistory: [historyEntry]
@@ -706,7 +786,7 @@ export async function closeIssueWithToken(issueId, resolutionNotes, currentUser)
           stage: 'closed',
           isClosed: true,
           closedAt: now,
-          closedBy: currentUser.email,
+          closedBy: getPublicStaffLabel(currentUser),
           resolutionNotes: cleanNotes,
           updatedAt: now,
           statusHistory: [...existingHistory, historyEntry]
@@ -734,8 +814,7 @@ export function subscribeUserGrievances(currentUser, onData, onError) {
 
   const isRep = isRepresentativeUser(currentUser);
   let lastServerGrievances = [];
-
-  const emit = () => {
+  const emitLocal = () => {
     const merged = mergePrivateGrievances(lastServerGrievances);
     const filtered = isRep
       ? merged
@@ -746,11 +825,18 @@ export function subscribeUserGrievances(currentUser, onData, onError) {
     onData(sorted);
   };
 
-  emit();
-  const unlistenLocal = addChangeListener(() => emit());
-
   if (!isFirebaseConfigured || !db) {
-    return () => unlistenLocal();
+    if (developmentDemoEnabled) {
+      emitLocal();
+      const unlistenLocal = addChangeListener(() => emitLocal());
+      return () => unlistenLocal();
+    }
+
+    onData([]);
+    if (onError) {
+      onError(new Error(firebaseConfigError || 'Firebase is unavailable; confidential records cannot be loaded.'));
+    }
+    return () => {};
   }
 
   try {
@@ -767,26 +853,28 @@ export function subscribeUserGrievances(currentUser, onData, onError) {
     const unsubFirestore = onSnapshot(
       q,
       (snapshot) => {
-        lastServerGrievances = snapshot.docs.map((d) => ({
+        const serverGrievances = snapshot.docs.map((d) => ({
           id: d.id,
           ...d.data()
         }));
-        emit();
+        const sorted = serverGrievances.sort(
+          (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+        );
+        onData(sorted);
       },
       (error) => {
-        emit();
+        onData([]);
         if (onError) onError(error);
       }
     );
 
     return () => {
-      unlistenLocal();
       unsubFirestore();
     };
   } catch (err) {
-    emit();
+    onData([]);
     if (onError) onError(err);
-    return () => unlistenLocal();
+    return () => {};
   }
 }
 
@@ -847,46 +935,60 @@ export async function createPrivateGrievance(data, currentUser) {
     createdAt: now
   };
 
-  // Always write to local storage as instant local cache
   const localId = `VAULT-${Date.now().toString(36).toUpperCase()}`;
   const localGrievance = {
     id: localId,
     ...grievancePayload,
     messages: [{ id: `msg-${Date.now()}`, ...initialMessage }]
   };
-  const allLocal = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
-  setLocal(STORAGE_PRIVATE_GRIEVANCES, [localGrievance, ...allLocal]);
 
   if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    if (!developmentDemoEnabled) {
+      throw new Error('Firebase is unavailable; the confidential grievance was not submitted.');
+    }
+
+    const allLocal = getPrivateGrievancesLocal();
+    setPrivateGrievancesLocal([localGrievance, ...allLocal]);
     return localGrievance;
   }
 
-  try {
-    const docRef = await addDoc(collection(db, 'private_grievances'), grievancePayload);
-    try {
-      await addDoc(collection(db, 'private_grievances', docRef.id, 'messages'), initialMessage);
-    } catch (_) {}
-    return { id: docRef.id, ...grievancePayload };
-  } catch (_) {
-    return localGrievance;
-  }
+  const grievanceRef = doc(collection(db, 'private_grievances'));
+  const messageRef = doc(collection(db, 'private_grievances', grievanceRef.id, 'messages'));
+  const batch = writeBatch(db);
+  batch.set(grievanceRef, grievancePayload);
+  batch.set(messageRef, initialMessage);
+  await batch.commit();
+
+  const savedGrievance = {
+    id: grievanceRef.id,
+    ...grievancePayload,
+    messages: [{ id: messageRef.id, ...initialMessage }]
+  };
+  return savedGrievance;
 }
 
 /**
  * Subscribe to messages in a confidential grievance.
  */
-export function subscribeGrievanceMessages(grievanceId, onData) {
+export function subscribeGrievanceMessages(grievanceId, onData, onError) {
   const emitLocal = () => {
-    const all = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
+    const all = getPrivateGrievancesLocal();
     const g = all.find((item) => item.id === grievanceId);
     onData(g?.messages || []);
   };
 
-  emitLocal();
-  const unlistenLocal = addChangeListener(() => emitLocal());
-
   if (!isFirebaseConfigured || !db) {
-    return () => unlistenLocal();
+    if (developmentDemoEnabled) {
+      emitLocal();
+      const unlistenLocal = addChangeListener(() => emitLocal());
+      return () => unlistenLocal();
+    }
+
+    onData([]);
+    if (onError) {
+      onError(new Error(firebaseConfigError || 'Firebase is unavailable; confidential messages cannot be loaded.'));
+    }
+    return () => {};
   }
 
   try {
@@ -902,44 +1004,46 @@ export function subscribeGrievanceMessages(grievanceId, onData) {
           id: d.id,
           ...d.data()
         }));
-        if (messages.length > 0) {
-          onData(messages);
-        } else {
-          emitLocal();
-        }
+        onData(messages);
       },
-      (err) => {
-        emitLocal();
+      (error) => {
+        onData([]);
+        if (onError) onError(error);
       }
     );
 
-    return () => {
-      unlistenLocal();
-      unsubFirestore();
-    };
+    return () => unsubFirestore();
   } catch (err) {
-    emitLocal();
-    return () => unlistenLocal();
+    onData([]);
+    if (onError) onError(err);
+    return () => {};
   }
 }
 
 /**
  * Send reply message in a confidential grievance thread.
  */
-export async function sendGrievanceMessage(grievanceId, content, currentUser, attachments = []) {
+export async function sendGrievanceMessage(
+  grievanceId,
+  content,
+  currentUser,
+  attachments = [],
+  isAnonymousGrievance = false
+) {
   if (!currentUser) throw new Error('Authentication required to send message.');
   const cleanContent = sanitizeMultiline(content, 2000);
   if (!cleanContent) throw new Error('Message cannot be empty.');
 
-  const isRep = currentUser.role === 'representative';
+  const isRep = isRepresentativeUser(currentUser);
+  const isAdministrator = currentUser.role === 'administrator';
   const now = new Date().toISOString();
 
-  const localGrievances = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
+  const localGrievances = developmentDemoEnabled ? getPrivateGrievancesLocal() : [];
   const currentG = localGrievances.find((g) => g.id === grievanceId);
-  const isAnonGrievance = currentG?.isAnonymous === true;
+  const isAnonGrievance = isAnonymousGrievance || currentG?.isAnonymous === true;
 
   const senderLabel = isRep
-    ? 'ECE Association Representative'
+    ? (isAdministrator ? 'ECE Department Administrator' : 'ECE Association Representative')
     : (isAnonGrievance ? 'Anonymous Student (Vault Owner)' : `${currentUser.displayName || currentUser.rollNumber} (Student)`);
 
   const msgPayload = {
@@ -951,37 +1055,32 @@ export async function sendGrievanceMessage(grievanceId, content, currentUser, at
     createdAt: now
   };
 
-  // Always update local storage cache immediately
-  const all = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
-  const updated = all.map((g) => {
-    if (g.id === grievanceId) {
-      const msgs = g.messages || [];
-      return {
-        ...g,
-        updatedAt: now,
-        messagesCount: (g.messagesCount || msgs.length) + 1,
-        messages: [...msgs, { id: `msg-${Date.now()}`, ...msgPayload }]
-      };
-    }
-    return g;
-  });
-  setLocal(STORAGE_PRIVATE_GRIEVANCES, updated);
-
-  if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+  if (developmentDemoEnabled) {
+    const updated = localGrievances.map((g) => {
+      if (g.id === grievanceId) {
+        const msgs = g.messages || [];
+        return {
+          ...g,
+          updatedAt: now,
+          messagesCount: (g.messagesCount || msgs.length) + 1,
+          messages: [...msgs, { id: `msg-${Date.now()}`, ...msgPayload }]
+        };
+      }
+      return g;
+    });
+    setPrivateGrievancesLocal(updated);
     return;
   }
 
-  try {
-    await addDoc(collection(db, 'private_grievances', grievanceId, 'messages'), msgPayload);
-    try {
-      await updateDoc(doc(db, 'private_grievances', grievanceId), {
-        updatedAt: now,
-        messagesCount: increment(1)
-      });
-    } catch (_) {}
-  } catch (_) {
-    // Retained safely in local storage
+  if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    throw new Error('Firebase is unavailable; the message was not sent.');
   }
+
+  await addDoc(collection(db, 'private_grievances', grievanceId, 'messages'), msgPayload);
+  await updateDoc(doc(db, 'private_grievances', grievanceId), {
+    updatedAt: now,
+    messagesCount: increment(1)
+  });
 }
 
 /**
@@ -999,57 +1098,37 @@ export async function updatePrivateGrievanceStage(grievanceId, newStage, note, t
     updatedAt: now
   };
 
-  const all = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
-  let found = false;
-  const updated = all.map((g) => {
-    if (g.id === grievanceId) {
-      found = true;
-      return {
-        ...g,
-        stage: newStage,
-        status: newStage,
-        resolutionNotes: cleanNote || g.resolutionNotes,
-        targetFixDate: targetFixDate || g.targetFixDate,
-        updatedAt: now,
-        statusHistory: [...(g.statusHistory || []), historyEntry]
-      };
-    }
-    return g;
-  });
-
-  if (!found) {
-    updated.unshift({
-      id: grievanceId,
+  if (developmentDemoEnabled) {
+    const all = getPrivateGrievancesLocal();
+    const updated = all.map((g) => g.id === grievanceId ? {
+      ...g,
       stage: newStage,
       status: newStage,
-      resolutionNotes: cleanNote || '',
-      targetFixDate: targetFixDate || null,
+      resolutionNotes: cleanNote || g.resolutionNotes,
+      targetFixDate: targetFixDate || g.targetFixDate,
       updatedAt: now,
-      statusHistory: [historyEntry]
-    });
+      statusHistory: [...(g.statusHistory || []), historyEntry]
+    } : g);
+    setPrivateGrievancesLocal(updated);
+    return;
   }
 
-  setLocal(STORAGE_PRIVATE_GRIEVANCES, updated);
-
-  if (isFirebaseConfigured && db) {
-    try {
-      const gDocRef = doc(db, 'private_grievances', grievanceId);
-      const snap = await getDoc(gDocRef);
-      if (snap.exists()) {
-        const existingHistory = snap.data().statusHistory || [];
-        await updateDoc(gDocRef, {
-          stage: newStage,
-          status: newStage,
-          resolutionNotes: cleanNote || snap.data().resolutionNotes || '',
-          targetFixDate: targetFixDate || snap.data().targetFixDate || null,
-          updatedAt: now,
-          statusHistory: [...existingHistory, historyEntry]
-        });
-      }
-    } catch (_) {
-      // Retained in local storage
-    }
+  if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    throw new Error('Firebase is unavailable; the confidential grievance was not updated.');
   }
+
+  const gDocRef = doc(db, 'private_grievances', grievanceId);
+  const snap = await getDoc(gDocRef);
+  if (!snap.exists()) throw new Error('Private grievance not found.');
+  const existing = snap.data();
+  await updateDoc(gDocRef, {
+    stage: newStage,
+    status: newStage,
+    resolutionNotes: cleanNote || existing.resolutionNotes || '',
+    targetFixDate: targetFixDate || existing.targetFixDate || null,
+    updatedAt: now,
+    statusHistory: [...(existing.statusHistory || []), historyEntry]
+  });
 }
 
 /**
@@ -1071,29 +1150,10 @@ export async function closePrivateGrievanceWithToken(grievanceId, resolutionNote
     updatedAt: now
   };
 
-  const all = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
-  let found = false;
-  const updated = all.map((g) => {
-    if (g.id === grievanceId) {
-      found = true;
-      return {
-        ...g,
-        stage: 'closed',
-        status: 'closed',
-        isClosed: true,
-        closedAt: now,
-        closedBy: currentUser.email,
-        resolutionNotes: cleanNotes,
-        updatedAt: now,
-        statusHistory: [...(g.statusHistory || []), historyEntry]
-      };
-    }
-    return g;
-  });
-
-  if (!found) {
-    updated.unshift({
-      id: grievanceId,
+  if (developmentDemoEnabled) {
+    const all = getPrivateGrievancesLocal();
+    const updated = all.map((g) => g.id === grievanceId ? {
+      ...g,
       stage: 'closed',
       status: 'closed',
       isClosed: true,
@@ -1101,33 +1161,30 @@ export async function closePrivateGrievanceWithToken(grievanceId, resolutionNote
       closedBy: currentUser.email,
       resolutionNotes: cleanNotes,
       updatedAt: now,
-      statusHistory: [historyEntry]
-    });
+      statusHistory: [...(g.statusHistory || []), historyEntry]
+    } : g);
+    setPrivateGrievancesLocal(updated);
+    return;
   }
 
-  setLocal(STORAGE_PRIVATE_GRIEVANCES, updated);
-
-  if (isFirebaseConfigured && db) {
-    try {
-      const gDocRef = doc(db, 'private_grievances', grievanceId);
-      const snap = await getDoc(gDocRef);
-      if (snap.exists()) {
-        const existingHistory = snap.data().statusHistory || [];
-        await updateDoc(gDocRef, {
-          stage: 'closed',
-          status: 'closed',
-          isClosed: true,
-          closedAt: now,
-          closedBy: currentUser.email,
-          resolutionNotes: cleanNotes,
-          updatedAt: now,
-          statusHistory: [...existingHistory, historyEntry]
-        });
-      }
-    } catch (_) {
-      // Retained in local storage
-    }
+  if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    throw new Error('Firebase is unavailable; the confidential grievance was not closed.');
   }
+
+  const gDocRef = doc(db, 'private_grievances', grievanceId);
+  const snap = await getDoc(gDocRef);
+  if (!snap.exists()) throw new Error('Private grievance not found.');
+  const existing = snap.data();
+  await updateDoc(gDocRef, {
+    stage: 'closed',
+    status: 'closed',
+    isClosed: true,
+    closedAt: now,
+    closedBy: currentUser.email,
+    resolutionNotes: cleanNotes,
+    updatedAt: now,
+    statusHistory: [...(existing.statusHistory || []), historyEntry]
+  });
 }
 
 /**
@@ -1138,25 +1195,26 @@ export async function publishPrivateGrievanceToPublic(grievanceId, publishData, 
   verifyRepresentative(currentUser);
 
   const now = new Date().toISOString();
+  const allPrivate = developmentDemoEnabled ? getPrivateGrievancesLocal() : [];
+  let sourceGrievance = developmentDemoEnabled
+    ? allPrivate.find((g) => g.id === grievanceId)
+    : null;
 
-  // Retrieve source grievance
-  let sourceGrievance = null;
-  const allPrivate = getLocal(STORAGE_PRIVATE_GRIEVANCES, []);
-  sourceGrievance = allPrivate.find((g) => g.id === grievanceId);
-
-  if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDoc(doc(db, 'private_grievances', grievanceId));
-      if (snap.exists()) {
-        sourceGrievance = { id: snap.id, ...snap.data() };
-      }
-    } catch (_) {}
+  if (!developmentDemoEnabled) {
+    if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+      throw new Error('Firebase is unavailable; the confidential grievance was not published.');
+    }
+    const snap = await getDoc(doc(db, 'private_grievances', grievanceId));
+    if (snap.exists()) sourceGrievance = { id: snap.id, ...snap.data() };
   }
 
   if (!sourceGrievance) throw new Error('Private grievance not found.');
 
   const isAnon = Boolean(sourceGrievance.isAnonymous || publishData.forceAnonymous);
-  const studentName = isAnon ? 'ECE Student (Anonymous)' : (sourceGrievance.authorName || 'ECE Student');
+  const sourceName = sourceGrievance.authorName || 'ECE Student';
+  const studentName = isAnon
+    ? 'ECE Student (Anonymous)'
+    : (containsEmailAddress(sourceName) ? 'ECE Student' : sourceName);
 
   const cleanTitle = sanitizeTitle(publishData.title || sourceGrievance.title);
   const cleanDesc = sanitizeMultiline(publishData.description || sourceGrievance.title);
@@ -1174,8 +1232,8 @@ export async function publishPrivateGrievanceToPublic(grievanceId, publishData, 
     upvotesCount: 1,
     commentsCount: 0,
     authorUid: sourceGrievance.authorUid || currentUser.uid,
-    authorEmail: isAnon ? 'anonymous@confidential.gecskp' : (sourceGrievance.authorEmail || currentUser.email),
     studentName,
+    hideIdentity: isAnon,
     originGrievanceId: grievanceId,
     createdAt: now,
     updatedAt: now,
@@ -1186,55 +1244,47 @@ export async function publishPrivateGrievanceToPublic(grievanceId, publishData, 
       {
         stage: sourceGrievance.stage || 'in_progress',
         note: `Transferred to Public Community Wall by Department Representative for transparent resolution.`,
-        updatedBy: currentUser.email,
+        updatedBy: getPublicStaffLabel(currentUser),
         updatedAt: now
       }
     ]
   };
 
-  // Add to public issues in local storage
-  const localPubId = `PUB-${Date.now().toString(36).toUpperCase()}`;
-  const localPubIssue = { id: localPubId, ...publicPayload };
-  const allPub = getLocal(STORAGE_PUBLIC_ISSUES, []);
-  setLocal(STORAGE_PUBLIC_ISSUES, [localPubIssue, ...allPub]);
-
-  // Update source grievance in local storage
   const auditNote = {
     stage: sourceGrievance.stage || 'in_progress',
     note: `Published to Public Community Wall by ECE Representative.`,
     updatedBy: currentUser.email,
     updatedAt: now
   };
-  const updatedPrivate = allPrivate.map((g) => {
-    if (g.id === grievanceId) {
-      return {
-        ...g,
-        isPubliclyViewable: true,
-        publicIssueId: localPubId,
-        updatedAt: now,
-        statusHistory: [...(g.statusHistory || []), auditNote]
-      };
-    }
-    return g;
+
+  if (developmentDemoEnabled) {
+    const localPubId = `PUB-${Date.now().toString(36).toUpperCase()}`;
+    const localPubIssue = { id: localPubId, ...publicPayload };
+    const allPub = getLocal(STORAGE_PUBLIC_ISSUES, []);
+    setLocal(STORAGE_PUBLIC_ISSUES, [localPubIssue, ...allPub]);
+    const updatedPrivate = allPrivate.map((g) => g.id === grievanceId ? {
+      ...g,
+      isPubliclyViewable: true,
+      publicIssueId: localPubId,
+      updatedAt: now,
+      statusHistory: [...(g.statusHistory || []), auditNote]
+    } : g);
+    setPrivateGrievancesLocal(updatedPrivate);
+    return localPubIssue;
+  }
+
+  const pubDocRef = doc(collection(db, 'public_issues'));
+  const batch = writeBatch(db);
+  batch.set(pubDocRef, publicPayload);
+  batch.update(doc(db, 'private_grievances', grievanceId), {
+    isPubliclyViewable: true,
+    publicIssueId: pubDocRef.id,
+    updatedAt: now,
+    statusHistory: [...(sourceGrievance.statusHistory || []), auditNote]
   });
-  setLocal(STORAGE_PRIVATE_GRIEVANCES, updatedPrivate);
-
-  if (!isFirebaseConfigured || !db) {
-    return localPubIssue;
-  }
-
-  try {
-    const pubDocRef = await addDoc(collection(db, 'public_issues'), publicPayload);
-    try {
-      await updateDoc(doc(db, 'private_grievances', grievanceId), {
-        isPubliclyViewable: true,
-        publicIssueId: pubDocRef.id,
-        updatedAt: now,
-        statusHistory: [...(sourceGrievance.statusHistory || []), auditNote]
-      });
-    } catch (_) {}
-    return { id: pubDocRef.id, ...publicPayload };
-  } catch (_) {
-    return localPubIssue;
-  }
+  await batch.commit();
+  const savedIssue = { id: pubDocRef.id, ...publicPayload };
+  const allPub = getLocal(STORAGE_PUBLIC_ISSUES, []);
+  setLocal(STORAGE_PUBLIC_ISSUES, [savedIssue, ...allPub]);
+  return savedIssue;
 }

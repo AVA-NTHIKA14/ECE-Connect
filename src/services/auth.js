@@ -6,10 +6,17 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   onAuthStateChanged,
-  updateProfile
+  updateProfile,
+  reload,
+  getIdToken
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db, isFirebaseConfigured } from './firebase.js';
+import { auth, db, firebaseConfigError, isFirebaseConfigured } from './firebase.js';
+
+const developmentDemoEnabled = import.meta.env?.DEV === true && !isFirebaseConfigured;
+const developmentDemoListeners = new Set();
+const profileCreationPromises = new Map();
+let developmentDemoUser = null;
 
 // Configurable student email regex pattern
 // Default institutional student pattern:
@@ -53,12 +60,11 @@ export function validateStudentEmail(email) {
 }
 
 /**
- * Strictly verifies whether a user holds authorized ECE Department Representative credentials.
+ * Checks whether a user has a department staff role.
  */
 export function isRepresentativeUser(user) {
   if (!user) return false;
-  const email = normalizeEmail(user.email);
-  return user.role === 'representative' && (email === OFFICIAL_REPRESENTATIVE_EMAIL || email === 'hod.ece@gecskp.ac.in');
+  return user.role === 'representative' || user.role === 'administrator';
 }
 
 /**
@@ -114,15 +120,94 @@ export function extractRollNumber(email) {
 }
 
 /**
- * Fetch role for authenticated user.
- * Strictly assigns 'representative' ONLY to the verified representative email.
+ * Fetches staff access from the UID-keyed role registry.
  */
-export async function fetchUserRole(uid, email) {
-  const normalized = normalizeEmail(email);
-  if (normalized === OFFICIAL_REPRESENTATIVE_EMAIL) {
-    return 'representative';
+export async function fetchUserRole(uid) {
+  if (!db || !isFirebaseConfigured) {
+    throw new Error(firebaseConfigError || 'Firebase is unavailable; role access cannot be verified.');
   }
+
+  const roleSnapshot = await getDoc(doc(db, 'roles', uid));
+  const role = roleSnapshot.exists() ? roleSnapshot.data().role : null;
+  if (role === 'representative' || role === 'administrator') return role;
   return 'student';
+}
+
+function createSessionUser(user, role) {
+  const batchInfo = getStudentBatchInfo(user.email);
+  const isStaff = role === 'representative' || role === 'administrator';
+  return {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName || (isStaff ? 'ECE Department Staff' : extractRollNumber(user.email)),
+    rollNumber: isStaff ? 'ECE-STAFF' : extractRollNumber(user.email),
+    semester: batchInfo?.semester || null,
+    semesterLabel: batchInfo?.label || null,
+    batchYear: batchInfo?.batchYear || null,
+    role,
+    emailVerified: user.emailVerified,
+    rawUser: user
+  };
+}
+
+function makeUnverifiedError(user) {
+  const error = new Error('Please verify your institutional email before accessing ECE Connect.');
+  error.code = 'auth/email-not-verified';
+  error.user = user;
+  return error;
+}
+
+async function ensureUserProfile(user) {
+  if (!db) {
+    throw new Error(firebaseConfigError || 'Firebase profile storage is unavailable.');
+  }
+
+  const pendingCreation = profileCreationPromises.get(user.uid);
+  if (pendingCreation) return pendingCreation;
+
+  const creation = (async () => {
+    const profileRef = doc(db, 'users', user.uid);
+    const profileSnapshot = await getDoc(profileRef);
+    if (profileSnapshot.exists()) return;
+
+    const normalized = normalizeEmail(user.email);
+    const batchInfo = getStudentBatchInfo(normalized);
+    await setDoc(profileRef, {
+      email: normalized,
+      displayName: user.displayName || `Student ${extractRollNumber(normalized)}`,
+      rollNumber: extractRollNumber(normalized),
+      semester: batchInfo?.semester || null,
+      batchYear: batchInfo?.batchYear || null,
+      role: 'student',
+      createdAt: new Date().toISOString()
+    });
+  })();
+  profileCreationPromises.set(user.uid, creation);
+  try {
+    await creation;
+  } finally {
+    if (profileCreationPromises.get(user.uid) === creation) {
+      profileCreationPromises.delete(user.uid);
+    }
+  }
+}
+
+async function loadVerifiedSessionUser(user) {
+  await reload(user);
+  await getIdToken(user, true);
+  if (!user.emailVerified) throw makeUnverifiedError(user);
+  if (!isInstitutionalDomain(user.email)) {
+    throw new Error('Access is restricted to verified institutional accounts.');
+  }
+
+  const role = await fetchUserRole(user.uid);
+  await ensureUserProfile(user);
+  return createSessionUser(user, role);
+}
+
+function emitDevelopmentDemoUser(user) {
+  developmentDemoUser = user;
+  developmentDemoListeners.forEach((listener) => listener(user));
 }
 
 /**
@@ -130,13 +215,10 @@ export async function fetchUserRole(uid, email) {
  */
 export async function signUpStudent(email, password, fullName) {
   const normalized = normalizeEmail(email);
+  const displayName = typeof fullName === 'string' ? fullName.trim() : '';
 
   if (!isInstitutionalDomain(normalized)) {
     throw new Error('Only official Government Engineering College Sreekrishnapuram Palakkad (GECP) institutional accounts (@gecskp.ac.in) are allowed.');
-  }
-
-  if (normalized === OFFICIAL_REPRESENTATIVE_EMAIL) {
-    throw new Error('The official representative account is managed by department administration. Please use the Representative Portal to sign in.');
   }
 
   if (!validateStudentEmail(normalized)) {
@@ -145,8 +227,12 @@ export async function signUpStudent(email, password, fullName) {
     );
   }
 
+  if (!displayName || displayName.length > 120) {
+    throw new Error('Please enter a name between 1 and 120 characters.');
+  }
+
   if (!isFirebaseConfigured || !auth) {
-    throw new Error('Firebase is not yet configured. Please supply VITE_FIREBASE_* variables in your environment.');
+    throw new Error(firebaseConfigError || 'Firebase Authentication is unavailable.');
   }
 
   const userCredential = await createUserWithEmailAndPassword(auth, normalized, password);
@@ -154,39 +240,26 @@ export async function signUpStudent(email, password, fullName) {
 
   // Set display name & batch info
   const rollNumber = extractRollNumber(normalized);
-  const batchInfo = getStudentBatchInfo(normalized);
-  const displayName = fullName?.trim() || `Student ${rollNumber}`;
   await updateProfile(user, { displayName });
 
-  // Send email verification
+  // An unverified account must not receive application access or a profile document.
   try {
     await sendEmailVerification(user);
-  } catch (_) {
-    // Non-blocking verification notification
-  }
-
-  // Create initial user document in Firestore
-  if (db) {
-    try {
-      await setDoc(doc(db, 'users', user.uid), {
-        email: normalized,
-        displayName,
-        rollNumber,
-        semester: batchInfo?.semester || null,
-        batchYear: batchInfo?.batchYear || null,
-        role: 'student',
-        createdAt: new Date().toISOString()
-      }, { merge: true });
-    } catch (_) {
-      // Non-blocking firestore profile cache
-    }
+  } catch (error) {
+    const verificationError = new Error(
+      'Your account was created, but the verification email could not be sent. Please request a new link before signing in.'
+    );
+    verificationError.code = 'auth/verification-email-failed';
+    verificationError.user = user;
+    verificationError.cause = error;
+    throw verificationError;
   }
 
   return user;
 }
 
 /**
- * Sign in student with institutional roll number email and password.
+ * Sign in with an institutional email and password, then load any assigned staff role.
  */
 export async function signInUser(email, password) {
   const normalized = normalizeEmail(email);
@@ -195,20 +268,15 @@ export async function signInUser(email, password) {
     throw new Error('Access is restricted to official Government Engineering College Sreekrishnapuram Palakkad (GECP) accounts (@gecskp.ac.in).');
   }
 
-  if (normalized === OFFICIAL_REPRESENTATIVE_EMAIL) {
-    throw new Error('Representative Account: Please switch to the "Representative Portal" tab to authenticate with your representative passkey.');
-  }
+  if (developmentDemoEnabled && !auth) {
+    if (!validateStudentEmail(normalized)) {
+      throw new Error('Development demo sign-in is available only for student-format institutional accounts.');
+    }
 
-  if (!validateStudentEmail(normalized)) {
-    throw new Error('Invalid Student ID format. Roll email must match an active ECE batch (e.g. pkd24ec023@gecskp.ac.in).');
-  }
-
-  if (!isFirebaseConfigured || !auth) {
-    // Offline / Demo student fallback session
     const roll = extractRollNumber(normalized);
     const batchInfo = getStudentBatchInfo(normalized);
     const studentUser = {
-      uid: `local_student_${roll.toLowerCase()}`,
+      uid: `dev_student_${roll.toLowerCase()}`,
       email: normalized,
       displayName: `Student ${roll}`,
       rollNumber: roll,
@@ -218,81 +286,26 @@ export async function signInUser(email, password) {
       role: 'student',
       emailVerified: true
     };
-    setStoredUser(studentUser);
-    customAuthListeners.forEach((cb) => cb(studentUser));
+    emitDevelopmentDemoUser(studentUser);
     return studentUser;
   }
 
+  if (!isFirebaseConfigured || !auth) {
+    throw new Error(firebaseConfigError || 'Firebase Authentication is unavailable.');
+  }
+
   const userCredential = await signInWithEmailAndPassword(auth, normalized, password);
-  return userCredential.user;
+  return loadVerifiedSessionUser(userCredential.user);
 }
 
 /**
- * Secure Authentication for Department Representative.
- * Strictly restricts access to ece.rep@gecskp.ac.in with valid passkey/password.
- * Student accounts are categorically rejected.
+ * Refresh the current Firebase user and ID token before trusting email verification.
  */
-export async function signInAsRepresentative(email, passkey) {
-  const normalized = normalizeEmail(email);
-
-  if (normalized !== OFFICIAL_REPRESENTATIVE_EMAIL) {
-    throw new Error(
-      `Access Denied: Only the official ECE Department Representative (${OFFICIAL_REPRESENTATIVE_EMAIL}) is authorized to enter this portal. Student accounts must use the Student Portal.`
-    );
+export async function refreshVerifiedUser(user) {
+  if (!user || !auth || auth.currentUser?.uid !== user.uid) {
+    throw new Error('The sign-in session is no longer active. Please sign in again.');
   }
-
-  if (!passkey || !passkey.trim()) {
-    throw new Error('Representative Security Passkey is required.');
-  }
-
-  const envPasskey = typeof import.meta !== 'undefined' && import.meta.env?.VITE_REP_PASSKEY
-    ? import.meta.env.VITE_REP_PASSKEY.trim()
-    : '';
-
-  if (!envPasskey) {
-    throw new Error('Representative passkey is not configured in environment variables.');
-  }
-
-  const trimmed = passkey.trim();
-
-  let authUser = null;
-  if (isFirebaseConfigured && auth) {
-    try {
-      const cred = await signInWithEmailAndPassword(auth, normalized, trimmed);
-      authUser = cred.user;
-    } catch (firebaseErr) {
-      if (firebaseErr.code === 'auth/user-not-found' && trimmed === envPasskey) {
-        try {
-          const newCred = await createUserWithEmailAndPassword(auth, normalized, trimmed);
-          await updateProfile(newCred.user, { displayName: 'ECE Association Representative' });
-          authUser = newCred.user;
-        } catch (_) {}
-      } else if (trimmed !== envPasskey) {
-        throw new Error('Invalid Representative Security Passkey or Password. Access denied.');
-      }
-    }
-  } else {
-    if (trimmed !== envPasskey) {
-      throw new Error('Invalid Representative Security Passkey. Access denied.');
-    }
-  }
-
-  const repUser = {
-    uid: authUser?.uid || 'rep_gecskp_association_officer',
-    email: OFFICIAL_REPRESENTATIVE_EMAIL,
-    displayName: 'ECE Association Representative',
-    rollNumber: 'ECE-REP',
-    semester: 'S7',
-    semesterLabel: 'Semester 7 (Final Year)',
-    batchYear: '2023–2027',
-    role: 'representative',
-    emailVerified: true,
-    rawUser: authUser
-  };
-
-  setStoredUser(repUser);
-  customAuthListeners.forEach((cb) => cb(repUser));
-  return repUser;
+  return loadVerifiedSessionUser(user);
 }
 
 /**
@@ -300,6 +313,10 @@ export async function signInAsRepresentative(email, passkey) {
  */
 export async function resendVerificationEmail(user) {
   if (!user) throw new Error('No active user session.');
+  await reload(user);
+  if (user.emailVerified) {
+    throw new Error('This email is already verified. Return to sign in and continue.');
+  }
   await sendEmailVerification(user);
 }
 
@@ -312,110 +329,62 @@ export async function sendPasswordReset(email) {
     throw new Error('Please provide a valid @gecskp.ac.in institutional email.');
   }
   if (!isFirebaseConfigured || !auth) {
-    throw new Error('Firebase credentials are not configured.');
+    throw new Error(firebaseConfigError || 'Firebase Authentication is unavailable.');
   }
   await sendPasswordResetEmail(auth, normalized);
 }
 
-const STORAGE_AUTH_USER = 'ece_connect_active_auth_user';
-
-function getStoredUser() {
-  try {
-    const raw = localStorage.getItem(STORAGE_AUTH_USER);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function setStoredUser(user) {
-  try {
-    if (user) {
-      localStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(STORAGE_AUTH_USER);
-    }
-  } catch (_) {}
-}
-
-const customAuthListeners = new Set();
-
 /**
- * Sign out user and wipe cached session.
+ * Sign out user and clear the in-memory development demo session.
  */
 export async function signOutUser() {
-  setStoredUser(null);
-  customAuthListeners.forEach((cb) => cb(null));
   if (auth) {
-    try {
-      await signOut(auth);
-    } catch (_) {}
+    await signOut(auth);
   }
+  if (developmentDemoEnabled) emitDevelopmentDemoUser(null);
 }
 
 /**
- * Subscribe to auth state changes with session persistence and strict role assignment.
+ * Only publish a Firebase session after refreshing and verifying its email claim.
  */
-export function onAuthChange(callback) {
-  customAuthListeners.add(callback);
-
-  // If a stored session exists, notify listener immediately
-  const stored = getStoredUser();
-  if (stored) {
-    callback(stored);
+export function onAuthChange(callback, onError) {
+  if (developmentDemoEnabled && !auth) {
+    developmentDemoListeners.add(callback);
+    callback(developmentDemoUser);
+    return () => developmentDemoListeners.delete(callback);
   }
 
   if (!auth) {
-    if (!stored) callback(null);
-    return () => customAuthListeners.delete(callback);
+    callback(null);
+    if (onError) onError(new Error(firebaseConfigError || 'Firebase Authentication is unavailable.'));
+    return () => {};
   }
 
+  let generation = 0;
   const unsub = onAuthStateChanged(auth, async (user) => {
+    const currentGeneration = ++generation;
     if (!user) {
-      const currentStored = getStoredUser();
-      if (!currentStored) callback(null);
+      callback(null);
       return;
     }
 
     try {
-      const role = await fetchUserRole(user.uid, user.email);
-      const batchInfo = getStudentBatchInfo(user.email);
-      const enhancedUser = {
-        uid: user.uid,
-        email: user.email,
-        displayName: user.displayName || (role === 'representative' ? 'ECE Association Representative' : extractRollNumber(user.email)),
-        rollNumber: role === 'representative' ? 'ECE-REP' : extractRollNumber(user.email),
-        semester: batchInfo?.semester || (role === 'representative' ? 'S7' : null),
-        semesterLabel: batchInfo?.label || (role === 'representative' ? 'Semester 7 (Final Year)' : null),
-        batchYear: batchInfo?.batchYear || (role === 'representative' ? '2023–2027' : null),
-        role,
-        emailVerified: user.emailVerified,
-        rawUser: user
-      };
-      setStoredUser(enhancedUser);
-      callback(enhancedUser);
-    } catch (_) {
-      const isRep = normalizeEmail(user.email) === OFFICIAL_REPRESENTATIVE_EMAIL;
-      const batchInfo = getStudentBatchInfo(user.email);
-      const fallbackUser = {
-        uid: user.uid,
-        email: user.email,
-        displayName: user.displayName || (isRep ? 'ECE Association Representative' : extractRollNumber(user.email)),
-        rollNumber: isRep ? 'ECE-REP' : extractRollNumber(user.email),
-        semester: batchInfo?.semester || null,
-        semesterLabel: batchInfo?.label || null,
-        batchYear: batchInfo?.batchYear || null,
-        role: isRep ? 'representative' : 'student',
-        emailVerified: user.emailVerified,
-        rawUser: user
-      };
-      setStoredUser(fallbackUser);
-      callback(fallbackUser);
+      const sessionUser = await loadVerifiedSessionUser(user);
+      if (currentGeneration === generation) callback(sessionUser);
+    } catch (error) {
+      if (currentGeneration !== generation) return;
+      callback(null);
+      if (error.code === 'auth/email-not-verified') {
+        if (onError) onError(error);
+      } else {
+        console.error('Unable to validate Firebase authentication state.', error);
+        if (onError) onError(error);
+      }
     }
   });
 
   return () => {
-    customAuthListeners.delete(callback);
+    generation += 1;
     unsub();
   };
 }

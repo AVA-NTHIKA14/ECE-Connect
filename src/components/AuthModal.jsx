@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Mail,
@@ -6,13 +6,11 @@ import {
   User,
   ArrowRight,
   ShieldAlert,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   Info,
   RefreshCw,
   Send,
-  KeyRound,
   Loader2
 } from 'lucide-react';
 import {
@@ -20,31 +18,35 @@ import {
   signUpStudent,
   sendPasswordReset,
   resendVerificationEmail,
+  refreshVerifiedUser,
   validateStudentEmail,
   isInstitutionalDomain,
   normalizeEmail,
-  OFFICIAL_REPRESENTATIVE_EMAIL,
-  signInAsRepresentative
+  isRepresentativeUser
 } from '../services/auth';
 import { DEPARTMENT_INFO } from '../data/mockData';
 
-export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
-  // 'student' | 'rep'
-  const [portalType, setPortalType] = useState('student');
-  
+export default function AuthModal({ isOpen, onClose, onAuthSuccess, pendingUser = null }) {
   // Student Auth Modes: 'signin' | 'signup' | 'forgot' | 'verify_pending'
   const [authMode, setAuthMode] = useState('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
 
-  // Representative Security Key State
-  const [repPasskey, setRepPasskey] = useState('');
-
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [unverifiedUser, setUnverifiedUser] = useState(null);
+  const [isVerificationLoading, setIsVerificationLoading] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && pendingUser) {
+      setUnverifiedUser(pendingUser);
+      setAuthMode('verify_pending');
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+  }, [isOpen, pendingUser]);
 
   if (!isOpen) return null;
 
@@ -52,7 +54,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setErrorMessage(null);
     setSuccessMessage(null);
     setAuthMode('signin');
-    setRepPasskey('');
+    setUnverifiedUser(null);
     onClose();
   };
 
@@ -63,12 +65,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
     const normalized = normalizeEmail(email);
     if (!normalized) {
-      setErrorMessage('Please enter your institutional student email.');
-      return;
-    }
-
-    if (normalized === OFFICIAL_REPRESENTATIVE_EMAIL) {
-      setErrorMessage('Representative Account: Please switch to the "Representative Portal" tab to authenticate with your representative security passkey.');
+      setErrorMessage('Please enter your institutional email.');
       return;
     }
 
@@ -82,51 +79,29 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setIsLoading(true);
     try {
       const user = await signInUser(normalized, password);
-      if (!user.emailVerified) {
-        setUnverifiedUser(user);
-        setAuthMode('verify_pending');
-        setIsLoading(false);
-        return;
-      }
-
-      setSuccessMessage('Student authentication successful! Welcome to ECE Connect.');
+      setSuccessMessage(
+        isRepresentativeUser(user)
+          ? 'Department staff authentication successful! Opening your dashboard...'
+          : 'Authentication successful! Welcome to ECE Connect.'
+      );
       setTimeout(() => {
         if (onAuthSuccess) onAuthSuccess(user);
         handleClose();
       }, 600);
     } catch (err) {
+      if (err.code === 'auth/email-not-verified' && err.user) {
+        setUnverifiedUser(err.user);
+        setAuthMode('verify_pending');
+        setErrorMessage(null);
+        return;
+      }
       let msg = err.message || 'Authentication failed. Please check your credentials.';
       if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
         msg = 'Incorrect password or institutional email combination.';
       } else if (err.code === 'auth/user-not-found') {
-        msg = 'No student account found with this institutional email. Please activate your account first.';
+        msg = 'No account found with this institutional email. Please activate a student account or contact department administration.';
       }
       setErrorMessage(msg);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleRepresentativeSignIn = async (e) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    if (!repPasskey.trim()) {
-      setErrorMessage('Representative Security Passkey is required.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const repUser = await signInAsRepresentative(OFFICIAL_REPRESENTATIVE_EMAIL, repPasskey.trim());
-      setSuccessMessage('Representative verified! Opening Department Operations Desk...');
-      setTimeout(() => {
-        if (onAuthSuccess) onAuthSuccess(repUser);
-        handleClose();
-      }, 700);
-    } catch (err) {
-      setErrorMessage(err.message || 'Authentication failed. Invalid representative credentials.');
     } finally {
       setIsLoading(false);
     }
@@ -140,11 +115,6 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     const normalized = normalizeEmail(email);
     if (!normalized) {
       setErrorMessage('Institutional email is required.');
-      return;
-    }
-
-    if (normalized === OFFICIAL_REPRESENTATIVE_EMAIL) {
-      setErrorMessage('The representative account is officially provisioned. Please switch to the Representative Portal to log in.');
       return;
     }
 
@@ -168,6 +138,10 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
       setAuthMode('verify_pending');
       setSuccessMessage('Account created! A verification link has been dispatched to your institutional inbox.');
     } catch (err) {
+      if (err.user) {
+        setUnverifiedUser(err.user);
+        setAuthMode('verify_pending');
+      }
       let msg = err.message || 'Registration failed.';
       if (err.code === 'auth/email-already-in-use') {
         msg = 'An account with this institutional email already exists. Please sign in.';
@@ -202,11 +176,37 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
   const handleResendVerification = async () => {
     if (!unverifiedUser) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsVerificationLoading(true);
     try {
       await resendVerificationEmail(unverifiedUser);
       setSuccessMessage('A fresh verification link has been sent to your inbox.');
-    } catch {
-      setErrorMessage('Failed to resend verification email.');
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to resend verification email.');
+    } finally {
+      setIsVerificationLoading(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!unverifiedUser) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsVerificationLoading(true);
+    try {
+      const user = await refreshVerifiedUser(unverifiedUser);
+      setSuccessMessage('Email verified. Opening ECE Connect...');
+      if (onAuthSuccess) onAuthSuccess(user);
+      handleClose();
+    } catch (err) {
+      setErrorMessage(
+        err.code === 'auth/email-not-verified'
+          ? 'Your email is not verified yet. Open the link in your inbox, then check again.'
+          : err.message || 'Could not refresh verification status. Please sign in again.'
+      );
+    } finally {
+      setIsVerificationLoading(false);
     }
   };
 
@@ -231,13 +231,13 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             </div>
             <div>
               <h2 id="auth-modal-title" className="text-lg font-bold text-navy-900 tracking-tight leading-tight">
-                {portalType === 'rep'
-                  ? 'Representative Portal'
-                  : authMode === 'forgot'
+                {authMode === 'forgot'
                   ? 'Reset Password'
                   : authMode === 'signup'
                   ? 'Activate Student ID'
-                  : 'Student Portal'}
+                  : authMode === 'verify_pending'
+                  ? 'Email verification required'
+                  : 'Sign in to ECE Connect'}
               </h2>
               <div className="text-xs text-slate-500 font-normal">
                 {DEPARTMENT_INFO.institution}
@@ -257,46 +257,6 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
         {/* Content Body */}
         <div className="p-5 sm:p-7 space-y-4">
           
-          {/* Dual Ingress Portal Switcher */}
-          <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl text-xs font-semibold" role="tablist" aria-label="Authentication portal selector">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={portalType === 'student'}
-              onClick={() => {
-                setPortalType('student');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                portalType === 'student'
-                  ? 'bg-white text-navy-900 shadow-xs font-bold'
-                  : 'text-slate-600 hover:text-navy-900'
-              }`}
-            >
-              <User className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-              <span>Student Portal</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={portalType === 'rep'}
-              onClick={() => {
-                setPortalType('rep');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900 ${
-                portalType === 'rep'
-                  ? 'bg-navy-900 text-white shadow-xs font-bold'
-                  : 'text-slate-600 hover:text-navy-900'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" aria-hidden="true" />
-              <span>Representative Portal</span>
-            </button>
-          </div>
-
           {/* Feedback messages */}
           {errorMessage && (
             <div
@@ -319,88 +279,16 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           )}
 
           {/* ============================================================ */}
-          {/* REPRESENTATIVE PORTAL (RESTRICTED ACCESS) */}
-          {/* ============================================================ */}
-          {portalType === 'rep' && (
-            <form onSubmit={handleRepresentativeSignIn} className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-950 text-sm leading-relaxed">
-                <div className="font-bold flex items-center gap-1.5 mb-1 text-amber-900">
-                  <Lock className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
-                  <span>Restricted Access: Department Representative Only</span>
-                </div>
-                Access is strictly restricted to the official ECE Department Representative. Student accounts cannot log in through this portal.
-              </div>
-
-              <div>
-                <label htmlFor="rep-ingress-email" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
-                  Official Representative Ingress ID
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" aria-hidden="true" />
-                  <input
-                    id="rep-ingress-email"
-                    type="email"
-                    readOnly
-                    value={OFFICIAL_REPRESENTATIVE_EMAIL}
-                    className="w-full bg-slate-100 border border-slate-300 rounded-xl pl-10 pr-4 py-2.5 text-base text-navy-900 font-mono cursor-not-allowed select-none font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="rep-passkey" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
-                  Representative Security Passkey *
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" aria-hidden="true" />
-                  <input
-                    id="rep-passkey"
-                    type="password"
-                    required
-                    value={repPasskey}
-                    onChange={(e) => setRepPasskey(e.target.value)}
-                    placeholder="Enter representative security key"
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-navy-900 focus:ring-2 focus:ring-navy-900/20 rounded-xl pl-10 pr-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all"
-                    autoFocus
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading || !repPasskey.trim()}
-                className="w-full h-11 px-5 bg-navy-900 hover:bg-navy-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-base font-bold flex items-center justify-center gap-2 shadow-xs transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-400" aria-hidden="true" />
-                    <span>Verifying Credentials...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4 text-teal-400" aria-hidden="true" />
-                    <span>Authenticate as Representative</span>
-                  </>
-                )}
-              </button>
-
-              <div className="text-xs text-slate-500 text-center font-mono">
-                Only authenticated representatives can triage grievances, update stages, and close tickets.
-              </div>
-            </form>
-          )}
-
-          {/* ============================================================ */}
           {/* STUDENT PORTAL (ENROLLED STUDENTS ONLY) */}
           {/* ============================================================ */}
-          {portalType === 'student' && authMode === 'signin' && (
+          {authMode === 'signin' && (
             <form onSubmit={handleStudentSignIn} className="space-y-4">
               <div>
                 <label
                   htmlFor="signin-email"
                   className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5"
                 >
-                  Student Institutional Email
+                  Institutional Email
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" aria-hidden="true" />
@@ -465,7 +353,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                   </>
                 ) : (
                   <>
-                    <span>Sign In as Student</span>
+                    <span>Sign In</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </>
                 )}
@@ -489,7 +377,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           )}
 
           {/* FORM: Sign Up */}
-          {portalType === 'student' && authMode === 'signup' && (
+          {authMode === 'signup' && (
             <form onSubmit={handleSignUp} className="space-y-4">
               <div>
                 <label
@@ -506,6 +394,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    maxLength={120}
                     placeholder="e.g. Aravind K"
                     className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 rounded-xl pl-10 pr-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all"
                   />
@@ -591,7 +480,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           )}
 
           {/* FORM: Forgot Password */}
-          {portalType === 'student' && authMode === 'forgot' && (
+          {authMode === 'forgot' && (
             <form onSubmit={handleForgotPassword} className="space-y-4">
               <p className="text-base text-slate-600">
                 Enter your GECP student email to receive a password recovery link.
@@ -642,23 +531,36 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           )}
 
           {/* FORM: Email Verification Pending */}
-          {portalType === 'student' && authMode === 'verify_pending' && (
+          {authMode === 'verify_pending' && (
             <div className="text-center space-y-4 py-2">
               <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
                 <Mail className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h3 className="text-lg font-bold text-navy-900">Verification Link Dispatched</h3>
+              <h3 className="text-lg font-bold text-navy-900">Email verification required</h3>
               <p className="text-base text-slate-600 leading-relaxed">
-                A verification email was sent to your institutional inbox. Please verify your address to access student features.
+                Verify your institutional email before using ECE Connect. After opening the link in your inbox, return here and check your status.
               </p>
 
               <div className="pt-2 flex flex-col gap-2">
                 <button
                   onClick={handleResendVerification}
-                  className="w-full py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  disabled={isVerificationLoading}
+                  className="w-full py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isVerificationLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
                   <span>Resend Verification Email</span>
+                </button>
+                <button
+                  onClick={handleCheckVerification}
+                  disabled={isVerificationLoading}
+                  className="w-full py-2.5 rounded-xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  {isVerificationLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                  <span>I’ve verified my email</span>
                 </button>
                 <button
                   onClick={() => setAuthMode('signin')}

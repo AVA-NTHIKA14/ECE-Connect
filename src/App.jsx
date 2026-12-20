@@ -19,7 +19,7 @@ import {
   toggleUpvote,
   checkUserVote
 } from './services/db';
-import { isFirebaseConfigured } from './services/firebase';
+import { firebaseConfigError, isFirebaseConfigured } from './services/firebase';
 import { AlertCircle, Info, ExternalLink } from 'lucide-react';
 
 export default function App() {
@@ -27,6 +27,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [pendingAuthUser, setPendingAuthUser] = useState(null);
 
   // Tab State: 'public' | 'my_complaints' | 'confidential' | 'archive' | 'operations'
   const [activeTab, setActiveTab] = useState('public');
@@ -59,10 +60,21 @@ export default function App() {
 
   // 1. Subscribe to Firebase Authentication (Runs once on mount)
   useEffect(() => {
-    const unsubscribe = onAuthChange((user) => {
-      setCurrentUser(user);
-      setIsAuthLoading(false);
-    });
+    const unsubscribe = onAuthChange(
+      (user) => {
+        setCurrentUser(user);
+        setIsAuthLoading(false);
+      },
+      (error) => {
+        setIsAuthLoading(false);
+        if (error.code === 'auth/email-not-verified' && error.user) {
+          setPendingAuthUser(error.user);
+          setIsAuthOpen(true);
+          return;
+        }
+        showNotification(error.message || 'Firebase authentication could not be validated.', 'error');
+      }
+    );
 
     return () => {
       if (unsubscribe) unsubscribe();
@@ -200,10 +212,14 @@ export default function App() {
 
   // Sign Out Handler
   const handleLogout = async () => {
-    await signOutUser();
-    setCurrentUser(null);
-    if (activeTab === 'operations' || activeTab === 'my_complaints') {
-      setActiveTab('public');
+    try {
+      await signOutUser();
+      setCurrentUser(null);
+      if (activeTab === 'operations' || activeTab === 'my_complaints') {
+        setActiveTab('public');
+      }
+    } catch (error) {
+      showNotification(error.message || 'Unable to sign out. Please try again.', 'error');
     }
   };
 
@@ -255,8 +271,8 @@ export default function App() {
         </aside>
       )}
 
-      {/* Configuration Advisory Banner (Displayed only if Firebase environment variables are not yet set) */}
-      {!isFirebaseConfigured && (
+      {/* Configuration errors keep Firebase-backed authentication unavailable. */}
+      {firebaseConfigError && (
         <aside
           aria-label="Configuration Alert"
           className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-900"
@@ -265,7 +281,10 @@ export default function App() {
             <div className="flex items-center gap-2">
               <Info className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                <strong>Firebase Setup Required:</strong> To enable real-time Cloud Firestore & production Firebase Auth, copy <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">.env.example</code> to <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">.env.local</code> and provide your Firebase project credentials.
+                <strong>Firebase Setup Required:</strong> {firebaseConfigError}{' '}
+                {!isFirebaseConfigured && import.meta.env.DEV
+                  ? 'Development-only demo sign-in is enabled; demo data is local and is not an authenticated Firebase session.'
+                  : 'Authentication remains unavailable until Firebase is correctly configured.'}
               </span>
             </div>
             <a
@@ -313,7 +332,7 @@ export default function App() {
               onUpvote={handleUpvote}
               onOpenNewModal={() => handleOpenNewIssue('public')}
               onOpenRepTriage={(issue) => {
-                if (currentUser?.role === 'representative') {
+                if (isRepresentativeUser(currentUser)) {
                   setActiveTab('operations');
                 }
               }}
@@ -354,7 +373,7 @@ export default function App() {
           )}
 
           {/* VIEW 5: Representative Operations Desk (Protected) */}
-          {activeTab === 'operations' && currentUser?.role === 'representative' && (
+          {activeTab === 'operations' && isRepresentativeUser(currentUser) && (
             <RepOperationsDesk
               issues={repIssues.length > 0 ? repIssues : issues}
               vaults={vaults}
@@ -399,7 +418,11 @@ export default function App() {
       {/* Institutional Authentication Modal */}
       <AuthModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        onClose={() => {
+          setIsAuthOpen(false);
+          setPendingAuthUser(null);
+        }}
+        pendingUser={pendingAuthUser}
         onAuthSuccess={(user) => {
           if (user) {
             setCurrentUser(user);

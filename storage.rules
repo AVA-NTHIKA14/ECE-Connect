@@ -6,30 +6,47 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isInstitutional() {
-      return isAuthenticated() && 
+    function isVerifiedInstitutionalUser() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
         request.auth.token.email.matches('^.*@gecskp\\.ac\\.in$');
     }
 
-    function isRepresentative() {
-      return isAuthenticated() && request.auth.token.role == 'representative';
+    function isStaff() {
+      let rolePath = /databases/(default)/documents/roles/$(request.auth.uid);
+      return isVerifiedInstitutionalUser() && (
+        (firestore.exists(rolePath) &&
+          firestore.get(rolePath).data.role in ['representative', 'administrator'])
+      );
     }
 
-    // Public attachments (e.g. photos of broken lab equipment)
+    function canAccessPrivateGrievance(userId, grievanceId) {
+      let grievancePath = /databases/(default)/documents/private_grievances/$(grievanceId);
+      return isVerifiedInstitutionalUser() &&
+        firestore.exists(grievancePath) &&
+        firestore.get(grievancePath).data.authorUid == userId &&
+        (request.auth.uid == userId || isStaff());
+    }
+
+    function validUpload() {
+      return request.resource.size > 0 &&
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*|application/pdf');
+    }
+
+    // Public issue attachments remain available to verified institutional users.
     match /public_attachments/{issueId}/{fileName} {
-      allow read: if isAuthenticated();
-      allow write: if isInstitutional() && 
-        request.resource.size < 10 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/.*|application/pdf');
+      allow read: if isVerifiedInstitutionalUser();
+      allow create, update: if isVerifiedInstitutionalUser() && validUpload();
+      allow delete: if false;
     }
 
-    // Confidential Grievance attachments (medical certificates, mark sheets)
-    // Strictly restricted to the owner's UID directory or representative
+    // Private files are scoped to their grievance owner or trusted staff.
     match /private_attachments/{userId}/{grievanceId}/{fileName} {
-      allow read: if isRepresentative() || (isAuthenticated() && request.auth.uid == userId);
-      allow write: if isAuthenticated() && request.auth.uid == userId &&
-        request.resource.size < 10 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/.*|application/pdf');
+      allow read: if canAccessPrivateGrievance(userId, grievanceId);
+      allow create, update: if canAccessPrivateGrievance(userId, grievanceId) && validUpload();
+      allow delete: if false;
     }
   }
 }

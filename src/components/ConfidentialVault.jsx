@@ -38,6 +38,7 @@ export default function ConfidentialVault({
   const [isLoadingGrievances, setIsLoadingGrievances] = useState(true);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'chat'
   const [chatError, setChatError] = useState(null);
+  const [grievancesError, setGrievancesError] = useState(null);
 
   const isRep = isRepresentativeUser(currentUser);
 
@@ -46,10 +47,12 @@ export default function ConfidentialVault({
     if (!currentUser) {
       setGrievances([]);
       setIsLoadingGrievances(false);
+      setGrievancesError(null);
       return;
     }
 
     setIsLoadingGrievances(true);
+    setGrievancesError(null);
     const unsubscribe = subscribeUserGrievances(
       currentUser,
       (data) => {
@@ -63,8 +66,9 @@ export default function ConfidentialVault({
           setSelectedGrievanceId(null);
         }
       },
-      () => {
+      (error) => {
         setIsLoadingGrievances(false);
+        setGrievancesError(error.message || 'Could not load confidential grievances.');
       }
     );
 
@@ -80,9 +84,11 @@ export default function ConfidentialVault({
       return;
     }
 
-    const unsubscribe = subscribeGrievanceMessages(selectedGrievanceId, (msgs) => {
-      setMessages(msgs);
-    });
+    const unsubscribe = subscribeGrievanceMessages(
+      selectedGrievanceId,
+      (msgs) => setMessages(msgs),
+      (error) => setChatError(error.message || 'Could not load confidential messages.')
+    );
 
     return () => {
       if (unsubscribe) unsubscribe();
@@ -99,10 +105,10 @@ export default function ConfidentialVault({
 
     try {
       setIsSending(true);
-      await sendGrievanceMessage(activeGrievance.id, cleaned, currentUser);
+      await sendGrievanceMessage(activeGrievance.id, cleaned, currentUser, [], activeGrievance.isAnonymous);
       setChatInput('');
-    } catch {
-      setChatError('Could not send message. Please verify authorization and try again.');
+    } catch (error) {
+      setChatError(error.message || 'Could not send message. Please verify authorization and try again.');
     } finally {
       setIsSending(false);
     }
@@ -167,6 +173,12 @@ export default function ConfidentialVault({
           </div>
         </div>
       </div>
+
+      {grievancesError && (
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+          {grievancesError}
+        </div>
+      )}
 
       {/* Main Master-Detail Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

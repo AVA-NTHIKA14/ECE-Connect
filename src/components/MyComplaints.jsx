@@ -48,7 +48,7 @@ export default function MyComplaints({
 
   // Filter student's own public issues
   const myPublic = publicIssues.filter(
-    (issue) => issue.authorUid === currentUser.uid || issue.authorEmail?.toLowerCase() === currentUser.email?.toLowerCase()
+    (issue) => issue.authorUid === currentUser.uid
   );
 
   // Private grievances owned by student

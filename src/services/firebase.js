@@ -20,13 +20,25 @@ const firebaseConfig = {
   appId: cleanVal(env.VITE_FIREBASE_APP_ID) || ''
 };
 
-// Check if valid Firebase configuration has been provided
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-  firebaseConfig.apiKey !== 'your-firebase-api-key' &&
-  firebaseConfig.projectId &&
-  firebaseConfig.projectId !== 'your-project-id'
-);
+const requiredConfigKeys = [
+  'apiKey',
+  'authDomain',
+  'projectId',
+  'storageBucket',
+  'messagingSenderId',
+  'appId'
+];
+const missingConfigKeys = requiredConfigKeys.filter((key) => {
+  const value = firebaseConfig[key];
+  return !value || value.startsWith('your-');
+});
+
+export const isFirebaseConfigured = missingConfigKeys.length === 0;
+export let firebaseConfigError = isFirebaseConfigured
+  ? null
+  : `Firebase configuration is incomplete. Set ${missingConfigKeys
+    .map((key) => `VITE_FIREBASE_${key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()}`)
+    .join(', ')} before enabling Firebase authentication.`;
 
 let app = null;
 let auth = null;
@@ -39,8 +51,13 @@ if (isFirebaseConfigured) {
     auth = getAuth(app);
     db = getFirestore(app);
     storage = getStorage(app);
-  } catch (_) {
-    // Graceful fallback to local session state
+  } catch (error) {
+    firebaseConfigError = `Firebase could not initialize. Check the Firebase configuration: ${error.message}`;
+    console.error(firebaseConfigError, error);
+    app = null;
+    auth = null;
+    db = null;
+    storage = null;
   }
 }
 
