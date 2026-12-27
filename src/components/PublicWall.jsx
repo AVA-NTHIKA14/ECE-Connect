@@ -24,7 +24,8 @@ export default function PublicWall({
   onUpvote,
   onOpenNewModal,
   onOpenRepTriage,
-  onOpenAuth
+  onOpenAuth,
+  closedCount = null
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -60,15 +61,15 @@ export default function PublicWall({
     return 0;
   });
 
-  // Accurate Live Metrics from persisted issues
-  const totalUpvotes = issues.reduce((acc, curr) => acc + (curr.upvotesCount || 0), 0);
-  const activeCount = issues.filter((i) => i.stage !== 'resolved' && !i.isClosed).length;
-  const resolvedCount = issues.filter((i) => i.stage === 'resolved' || i.isClosed).length;
+  // Metrics. 'issues' holds OPEN issues only; closed issues come from the archive count.
+  const openCount = issues.length;
+  const inProgressCount = issues.filter((i) => i.stage === 'acknowledged' || i.stage === 'in_progress').length;
+  const openUpvotes = issues.reduce((acc, curr) => acc + (curr.upvotesCount || 0), 0);
 
   return (
     <section aria-labelledby="wall-heading" className="space-y-6 text-left">
       {/* Complaint Wall Header Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-[13px] font-semibold text-teal-800">
@@ -77,7 +78,7 @@ export default function PublicWall({
             </div>
 
             {/* Desktop Main Heading: 36-44px */}
-            <h1 id="wall-heading" className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-navy-900 leading-tight">
+            <h1 id="wall-heading" className="text-3xl sm:text-[38px] font-bold tracking-tight text-navy-900 leading-tight">
               ECE Complaint Wall
             </h1>
 
@@ -92,7 +93,7 @@ export default function PublicWall({
             <button
               onClick={onOpenNewModal}
               aria-label="Raise new department concern on the Complaint Wall"
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[15px] flex items-center justify-center gap-2 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600 focus-visible:outline-none active:scale-[0.99]"
+              className="w-full sm:w-auto px-5 py-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[15px] flex items-center justify-center gap-2 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600 focus-visible:outline-none active:scale-[0.99]"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
               <span>Raise Department Concern</span>
@@ -102,38 +103,35 @@ export default function PublicWall({
 
         {/* Cohesive Stats Overview Bar */}
         <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Active Concerns</div>
+          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Open Concerns</div>
             <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
-              {isLoading ? '...' : issues.length}
+              {isLoading ? '...' : openCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">In Resolution</div>
-            <div className="text-2xl sm:text-[26px] font-bold text-teal-700 tracking-tight mt-1 font-mono flex items-center gap-2">
-              <span>{isLoading ? '...' : activeCount}</span>
-              <span className="text-[10px] sm:text-[11px] text-teal-800 font-semibold px-2 py-0.5 rounded-full bg-teal-100 font-sans">
-                Active
-              </span>
+          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">In Progress</div>
+            <div className="text-2xl sm:text-[26px] font-bold text-teal-700 tracking-tight mt-1 font-mono">
+              {isLoading ? '...' : inProgressCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Verified Resolved</div>
+          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Closed (Archive)</div>
             <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
-              {isLoading ? '...' : resolvedCount}
+              {closedCount === null ? '...' : closedCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Student Upvotes</div>
+          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Upvotes (Open)</div>
             <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
-              {isLoading ? '...' : totalUpvotes}
+              {isLoading ? '...' : openUpvotes}
             </div>
           </div>
         </div>
       </div>
 
       {/* Filter, Search & Sort Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
         {/* Search Bar */}
         <div className="relative flex-1">
           <label htmlFor="search-issues" className="sr-only">
@@ -217,7 +215,7 @@ export default function PublicWall({
 
       {/* Loading State */}
       {isLoading && (
-        <div className="p-12 text-center bg-white border border-slate-200 rounded-2xl space-y-3">
+        <div className="p-12 text-center bg-white border border-slate-200 rounded-xl space-y-3">
           <Loader2 className="w-8 h-8 text-teal-600 animate-spin mx-auto" />
           <div className="text-[16px] font-semibold text-navy-900">Loading Community Complaint Wall...</div>
           <p className="text-[14px] text-slate-500">Retrieving live grievances from Cloud Firestore</p>
@@ -226,7 +224,7 @@ export default function PublicWall({
 
       {/* Cloud Sync Advisory Banner */}
       {!isLoading && error && (
-        <div className="p-4 sm:p-5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-[14px] flex items-start gap-3 shadow-2xs animate-fadeIn">
+        <div className="p-4 sm:p-5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[14px] flex items-start gap-3 shadow-2xs ">
           <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1 text-left">
             <div className="font-bold text-[14px] text-amber-950">
@@ -257,7 +255,7 @@ export default function PublicWall({
           </div>
         ) : (
           /* Genuine Empty State */
-          <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3 shadow-sm">
+          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3 shadow-sm">
             <Inbox className="w-10 h-10 text-slate-300 mx-auto" />
             <h4 className="text-[18px] font-bold text-navy-900">
               No issues reported yet. Be the first to raise a concern.
@@ -268,7 +266,7 @@ export default function PublicWall({
             <div className="pt-2">
               <button
                 onClick={onOpenNewModal}
-                className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[14px] inline-flex items-center gap-2 shadow-sm transition-colors"
+                className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[14px] inline-flex items-center gap-2 shadow-sm transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Raise First Concern</span>

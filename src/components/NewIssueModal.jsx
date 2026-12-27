@@ -140,12 +140,12 @@ export default function NewIssueModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 "
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-issue-modal-title"
     >
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-left flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-2xl bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden text-left flex flex-col max-h-[92vh]">
         
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -165,7 +165,7 @@ export default function NewIssueModal({
 
           <button
             onClick={handleClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-navy-900 hover:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="p-2 rounded-lg text-slate-400 hover:text-navy-900 hover:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             aria-label="Close grievance portal"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -188,10 +188,10 @@ export default function NewIssueModal({
                 <button
                   type="button"
                   onClick={() => handleSelectMode('public')}
-                  className="p-5 rounded-2xl border-2 border-slate-200 hover:border-teal-600 hover:bg-teal-50/20 text-left cursor-pointer transition-all flex flex-col justify-between group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="p-5 rounded-xl border-2 border-slate-200 hover:border-teal-600 hover:bg-teal-50/20 text-left cursor-pointer transition-all flex flex-col justify-between group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <div className="w-10 h-10 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center group-hover:scale-105 transition-transform">
                       <Globe className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div>
@@ -227,10 +227,10 @@ export default function NewIssueModal({
                 <button
                   type="button"
                   onClick={() => handleSelectMode('private')}
-                  className="p-5 rounded-2xl border-2 border-slate-200 hover:border-navy-900 hover:bg-slate-50 text-left cursor-pointer transition-all flex flex-col justify-between group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900"
+                  className="p-5 rounded-xl border-2 border-slate-200 hover:border-navy-900 hover:bg-slate-50 text-left cursor-pointer transition-all flex flex-col justify-between group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900"
                 >
                   <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-navy-50 border border-navy-200 text-navy-900 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <div className="w-10 h-10 rounded-lg bg-navy-50 border border-navy-200 text-navy-900 flex items-center justify-center group-hover:scale-105 transition-transform">
                       <Lock className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div>
@@ -269,7 +269,7 @@ export default function NewIssueModal({
             <form onSubmit={handleSubmit} className="space-y-5">
               
               {/* Mode Indicator & Switch Warning */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   {reportingMode === 'public' ? (
                     <Globe className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
@@ -297,7 +297,7 @@ export default function NewIssueModal({
 
               {/* Mode Switch Warning Banner */}
               {warnSwitchMode && (
-                <div role="alert" className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 space-y-2">
+                <div role="alert" className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 space-y-2">
                   <div className="flex items-center gap-2 font-bold text-amber-800">
                     <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden="true" />
                     <span>Confirm Visibility Mode Change</span>
@@ -326,7 +326,7 @@ export default function NewIssueModal({
 
               {/* Headline / Title */}
               <div>
-                <label htmlFor="issue-title" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="issue-title" className="block text-xs font-bold text-navy-900 mb-1.5">
                   {reportingMode === 'public' ? 'Issue Headline *' : 'Subject / Topic *'}
                 </label>
                 <input
@@ -338,16 +338,16 @@ export default function NewIssueModal({
                   placeholder={
                     reportingMode === 'public'
                       ? 'e.g. CRO Bench 03 ground fault & signal drift'
-                      : 'e.g. S5 KTU Medical duty leave condonation query'
+                      : 'e.g. KTU medical duty leave condonation query'
                   }
-                  className="w-full bg-white border border-slate-300 focus:border-teal-600 focus:ring-1 focus:ring-teal-600 rounded-xl px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none"
+                  className="w-full bg-white border border-slate-300 focus:border-teal-600 focus:ring-1 focus:ring-teal-600 rounded-lg px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none"
                 />
               </div>
 
               {/* Category & Urgency */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="issue-category" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                  <label htmlFor="issue-category" className="block text-xs font-bold text-navy-900 mb-1.5">
                     Category *
                   </label>
                   {reportingMode === 'public' ? (
@@ -355,7 +355,7 @@ export default function NewIssueModal({
                       id="issue-category"
                       value={publicCategory}
                       onChange={(e) => setPublicCategory(e.target.value)}
-                      className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-xl px-3 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-600"
+                      className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-lg px-3 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-600"
                     >
                       <option value="lab">Laboratory Equipment</option>
                       <option value="classroom">Classroom AV / Projector</option>
@@ -367,7 +367,7 @@ export default function NewIssueModal({
                       id="issue-category"
                       value={privateCategory}
                       onChange={(e) => setPrivateCategory(e.target.value)}
-                      className="w-full bg-white border border-slate-300 focus:border-navy-900 rounded-xl px-3 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900"
+                      className="w-full bg-white border border-slate-300 focus:border-navy-900 rounded-lg px-3 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900"
                     >
                       <option value="attendance">KTU Attendance Shortage &amp; Condonation</option>
                       <option value="academics">Internal Marks Re-totaling &amp; Verification</option>
@@ -379,7 +379,7 @@ export default function NewIssueModal({
                 </div>
 
                 <div>
-                  <span className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                  <span className="block text-xs font-bold text-navy-900 mb-1.5">
                     Urgency Level *
                   </span>
                   <div className="grid grid-cols-3 gap-2" role="group" aria-label="Urgency level selector">
@@ -393,7 +393,7 @@ export default function NewIssueModal({
                         key={u.key}
                         aria-pressed={urgency === u.key}
                         onClick={() => setUrgency(u.key)}
-                        className={`py-2 px-1 text-xs font-semibold rounded-xl border transition-all ${
+                        className={`py-2 px-1 text-xs font-semibold rounded-lg border transition-all ${
                           urgency === u.key
                             ? 'bg-navy-900 text-white border-navy-900 shadow-xs'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -409,14 +409,14 @@ export default function NewIssueModal({
               {/* Public Specific: Location / Room Selection */}
               {reportingMode === 'public' && (
                 <div>
-                  <label htmlFor="issue-lab" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                  <label htmlFor="issue-lab" className="block text-xs font-bold text-navy-900 mb-1.5">
                     Classroom / Laboratory Room *
                   </label>
                   <select
                     id="issue-lab"
                     value={labId}
                     onChange={(e) => setLabId(e.target.value)}
-                    className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-xl px-3.5 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-lg px-3.5 py-2.5 text-base text-navy-900 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-600"
                   >
                     {LAB_FACILITIES.map((facility) => (
                       <option key={facility.id} value={facility.name}>
@@ -429,7 +429,7 @@ export default function NewIssueModal({
 
               {/* Description / Initial Message */}
               <div>
-                <label htmlFor="issue-description" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="issue-description" className="block text-xs font-bold text-navy-900 mb-1.5">
                   {reportingMode === 'public' ? 'Detailed Problem Description *' : 'Confidential Message to Representative *'}
                 </label>
                 <textarea
@@ -441,15 +441,15 @@ export default function NewIssueModal({
                   placeholder={
                     reportingMode === 'public'
                       ? 'Describe symptoms, test conditions, specific bench number, or error codes. Avoid including unnecessary personal or sensitive information.'
-                      : 'Provide details regarding your medical dates, course codes, or circumstance. This message is encrypted and restricted to the student representative.'
+                      : 'Provide details regarding your medical dates, course codes, or circumstance. This message is restricted to the student representative.'
                   }
-                  className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-xl p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-lg p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               {/* Privacy Setting Toggle */}
               {reportingMode === 'public' ? (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
                   <label htmlFor="hide-public-id" className="flex items-center gap-2 cursor-pointer flex-1 mr-3">
                     {hidePublicIdentity ? <EyeOff className="w-4 h-4 text-teal-600" aria-hidden="true" /> : <UserCheck className="w-4 h-4 text-slate-500" aria-hidden="true" />}
                     <span className="text-sm text-slate-700">
@@ -467,7 +467,7 @@ export default function NewIssueModal({
               ) : (
                 <div className="space-y-3">
                   {/* Anonymous Toggle for Private Grievance */}
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
                     <label htmlFor="hide-private-id" className="flex items-center gap-2.5 cursor-pointer flex-1 mr-3">
                       {hidePrivateIdentity ? (
                         <EyeOff className="w-4 h-4 text-navy-900 shrink-0" aria-hidden="true" />
@@ -493,7 +493,7 @@ export default function NewIssueModal({
                   </div>
 
                   {hidePrivateIdentity ? (
-                    <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 text-sm text-slate-700 flex items-center gap-2.5">
+                    <div className="p-3.5 rounded-lg bg-slate-100 border border-slate-300 text-sm text-slate-700 flex items-center gap-2.5">
                       <EyeOff className="w-4 h-4 text-navy-900 shrink-0" aria-hidden="true" />
                       <div className="leading-relaxed">
                         <strong className="text-navy-900 font-semibold">Identity Masked:</strong> You will appear as{' '}
@@ -504,12 +504,12 @@ export default function NewIssueModal({
                       </div>
                     </div>
                   ) : (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
                       <div className="flex items-center gap-2 text-navy-900 font-semibold text-sm">
                         <UserCheck className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
                         <span>Verified Complainant Identification:</span>
                       </div>
-                      <div className="p-3 rounded-xl bg-white border border-slate-200 text-sm text-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1.5 shadow-2xs">
+                      <div className="p-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1.5 shadow-2xs">
                         <span>
                           <strong className="text-navy-900">Student:</strong> {currentUser?.displayName || currentUser?.rollNumber}
                         </span>
@@ -540,7 +540,7 @@ export default function NewIssueModal({
               )}
 
               {/* Final Privacy Confirmation Required Checkbox */}
-              <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-1">
+              <div className="p-3.5 rounded-lg bg-teal-50/70 border border-teal-200 space-y-1">
                 <label htmlFor="confirm-privacy" className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     id="confirm-privacy"
@@ -564,7 +564,7 @@ export default function NewIssueModal({
 
               {/* Form Feedback */}
               {formError && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800 flex items-center gap-2">
+                <div role="alert" className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
@@ -575,7 +575,7 @@ export default function NewIssueModal({
                 <button
                   type="button"
                   onClick={() => setReportingMode(null)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:text-navy-900 text-sm font-medium flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-4 py-2 rounded-lg text-slate-600 hover:text-navy-900 text-sm font-medium flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Back to Options</span>
@@ -585,14 +585,14 @@ export default function NewIssueModal({
                   <button
                     type="button"
                     onClick={handleClose}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting || !confirmedPrivacy}
-                    className={`px-5 py-2.5 rounded-xl text-white text-base font-semibold flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 ${
+                    className={`px-5 py-2.5 rounded-lg text-white text-base font-semibold flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 ${
                       reportingMode === 'public'
                         ? 'bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-teal-600'
                         : 'bg-navy-900 hover:bg-navy-800 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-navy-900'

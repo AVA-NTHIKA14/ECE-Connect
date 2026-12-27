@@ -27,3 +27,17 @@ pnpm-debug.log*
 Thumbs.db
 .env
 .issues
+
+# Firebase Admin SDK keys: never commit (see scripts/set-representative-role.mjs)
+scripts/keys/
+*serviceAccount*.json
+*adminsdk*.json
+service-account*.json
+
+# Firebase emulator logs
+firestore-debug.log
+firebase-debug.log
+ui-debug.log
+
+# Firebase CLI cache
+.firebase/

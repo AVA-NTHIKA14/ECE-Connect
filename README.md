@@ -1,94 +1,119 @@
-# ECE Connect — Student Grievance & Facility Portal
+# ECE Connect: Student Grievance and Facility Portal
 
-> Department of Electronics & Communication Engineering  
-> Government Engineering College Sreekrishnapuram Palakkad (GECP), Kerala
+ECE Connect is a web app for the Department of Electronics & Communication Engineering (ECE) at Government Engineering College Sreekrishnapuram Palakkad (GECP). Students can report lab and classroom facility problems in public, or raise a personal concern in a confidential channel that only the department's student representative can read.
 
----
+Status: pre-launch. It is not yet in live use. See the launch checklist in [SECURITY.md](SECURITY.md).
 
-## Overview
+## Features
 
-**ECE Connect** is a responsive web application engineered for the Department of Electronics & Communication Engineering at **Government Engineering College Sreekrishnapuram Palakkad (GECP)**. It provides a transparent, accountable platform for addressing departmental facility maintenance, laboratory equipment upkeep, and sensitive student academic/welfare matters through a dual-stream architecture.
+**Public complaint wall**
+- Students report facility problems (classrooms and labs). A report can be posted with the reporter's identity hidden.
+- Students can "+1" an issue to show it affects them too.
+- Each issue moves through stages: Reported, Acknowledged, In Progress, Resolved, and then Closed, which moves it to the archive.
+- Comments are open on open issues and blocked once an issue is closed.
 
----
+**Confidential channel**
+- A private case between one student and the representative, with a chat thread.
+- Students cannot send messages on a closed case, and the representative cannot either.
 
-## Core Capabilities
+**Representative desk**
+- A triage queue for the representative: update stages, write resolution notes, and close cases.
+- Replies to confidential cases open the correct case.
 
-### 1. Dual-Stream Grievance Mechanism
+**Accounts**
+- Students sign in with their institutional email only. The address must match the batch pattern `pkdYYec0NN@gecskp.ac.in`, where YY is 23 to 26 and NN is 001 to 075. Other email domains are rejected.
+- The email must be verified before a student can post anything.
+- The representative is a student account with a role set by the project owner. Email alone never grants representative access.
+- An administrator role exists for managing roles only. It grants no access to any case data.
 
-- **Stream A: Public Community Complaint Wall**
-  - Transparent tracking for issues affecting department classrooms and laboratories:
-    - *EC 1st Year Class*, *2nd Year EC Class*, *3rd Year EC Class*, *4th Year Class*
-    - *Analog Circuit Lab*, *Advanced Communication Lab*, *Basic Electronics Lab*, *Digital Circuits Lab*
-  - **"+1 Affects Me"** collective student upvoting to elevate priorities for urgent breakdowns.
-  - **4-Stage Milestone Stepper**: `Reported` → `Acknowledged` → `In Progress` → `Resolved`.
-  - Filter by category (Laboratory, Classroom AV, Department Facility, KTU Academics) and stage.
-  - Threaded community observations and comments for peer updates.
+## Privacy: who can see what
 
-- **Stream B: Confidential Welfare Vault**
-  - Dedicated, non-public advisory channel between authenticated students and the authorized ECE Department Representative.
-  - Verified complainant identification (Student Name, KTU Roll Number, Batch Semester, Institutional Email) enables direct verification of attendance records, medical condonation documents, and re-totaling requests.
-  - End-to-end 2-way real-time message stream for direct representative guidance.
+This section describes what the current code enforces. It is not legal advice. The department should review it before launch (see [SECURITY.md](SECURITY.md)).
 
-### 2. Representative Operations Desk
+| Data | Student (author) | Other students | Representative | Administrator role | Firebase project admins (Google Cloud / Firebase console) |
+|---|---|---|---|---|---|
+| Public issue text, stage, vote and comment counts | Yes | Yes | Yes | No | Yes |
+| Identity of the author of a **non-anonymous** public issue | Yes | No | Yes | No | Yes |
+| Identity of the author of an **anonymous** public issue | Yes | No | **No** | No | Yes |
+| Confidential case and its messages | Yes (own cases only) | No | Yes | **No** | Yes |
+| Who owns a confidential case | Yes (own only) | No | Yes | **No** | Yes |
+| Uploaded files | Not supported (storage is closed) | No | No | No | Yes |
 
-- Protected administrative console available strictly to the verified Department Representative (`ece.rep@gecskp.ac.in`).
-- Real-time grievance triage queue with quick stage updates and resolution logging.
-- Official **CLOSED** audit stamp with resolution notes, moving verified cases to the permanent **Resolved Archive**.
-- Department requisition indent generator (`IND-GECP-XXXX`) for lab equipment repairs and faculty coordination.
-- Dedicated responses panel to reply to confidential student welfare inquiries.
+Points to note:
 
-### 3. Institutional Authentication & Security
+- **Firebase project admins can read all stored data** through the Firebase or Google Cloud console, whatever the app rules say. Only people with console access to the project can do this. Access to the console should be limited to the minimum number of people, and it should be logged.
+- The anonymity of public issues is enforced by the database rules and by keeping owner records in separate collections. It is not end-to-end encryption. The data is encrypted at rest and in transit by Google, but it is not hidden from anyone who can read the database.
+- Logs on Google's side may record requests. These are outside the app's control.
+- The app does not use analytics or advertising trackers.
 
-- Institutional email format validation strictly restricted to active student batches:
-  - **S7 (Final Year)**: `pkd23ec001`–`pkd23ec075@gecskp.ac.in`
-  - **S5 (Third Year)**: `pkd24ec001`–`pkd24ec075@gecskp.ac.in`
-  - **S3 (Second Year)**: `pkd25ec001`–`pkd25ec075@gecskp.ac.in`
-  - **S1 (First Year)**: `pkd26ec001`–`pkd26ec075@gecskp.ac.in`
-- External email domains (`@gmail.com`, `@yahoo.com`) are automatically rejected.
-- Firebase Authentication with email verification and Cloud Firestore real-time persistence.
+## Tech stack
 
-### 4. Design & Usability
+- React 18, Vite 6, Tailwind CSS 3, lucide-react icons
+- Firebase: Authentication (email and password), Cloud Firestore. Cloud Storage is configured to deny all access.
+- Security rules are in `firestore.rules` and `storage.rules`.
+- Tests: Node's built-in test runner, plus Firestore rules tests against the Firebase emulator.
 
-- **Authentic Noticeboard Aesthetic**: Clean, light physical paper theme with pin accents, KTU branding, and clear visual hierarchy.
-- **Universal Responsiveness**: Adaptive layouts optimized across mobile phones (320px–430px), tablets (768px–1024px), laptops, and desktop monitors.
-- **Lucide Iconography**: Clear, consistent Lucide React icons across all views with zero AI-generated emojis.
+## Getting started
 
----
-
-## Tech Stack
-
-- **Framework**: React 18 + Vite 6
-- **Styling**: Tailwind CSS
-- **Icons**: Lucide React
-- **Backend / Database**: Google Firebase (Authentication & Cloud Firestore)
-- **Deployment**: Node.js / Vite Static Build
-
----
-
-## Getting Started
+Requirements: Node.js 20 or later, and Java 25 for the emulator tests (firebase-tools requires it).
 
 ```bash
-# Clone the repository
 git clone https://github.com/AVA-NTHIKA14/ECE-Connect.git
-
-# Enter project directory
 cd ECE-Connect
+npm ci
 
-# Install dependencies
-npm install
-
-# Start development server
+# Development server
 npm run dev
 
-# Build for production
+# Production build
 npm run build
+
+# Unit tests (no emulator needed)
+npm test
+
+# Firestore and Storage rules tests (starts the Firebase emulators)
+npm run test:emulator
 ```
 
----
+Create a `.env.local` file from `.env.example` and fill in the Firebase web configuration. Do not commit `.env.local`.
 
-## Institutional Metadata
+## Managing roles
 
-- **Institution**: Government Engineering College Sreekrishnapuram Palakkad (GECP)
-- **Department**: Department of Electronics & Communication Engineering
-- **Affiliation**: APJ Abdul Kalam Technological University (KTU)
-- **Location**: Palakkad, Kerala 679513
+Role changes run locally with a Firebase service account key. The key must be stored outside the repository and never committed.
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secure\ece-connect-admin.json"
+
+# Representative (a student account)
+node scripts/set-representative-role.mjs pkd25ec0NN@gecskp.ac.in
+node scripts/set-representative-role.mjs pkd25ec0NN@gecskp.ac.in --revoke
+
+# Administrator (role management only)
+node scripts/set-admin-role.mjs <email>
+node scripts/set-admin-role.mjs <email> --revoke
+```
+
+Each change takes effect after the user signs out and signs in again.
+
+## Project layout
+
+```
+src/
+  App.jsx                 Main layout, tabs, and modals (lazy-loaded where possible)
+  components/             Screens and dialogs
+  services/auth.js        Sign-in, sign-up, and role checks
+  services/db.js          Firestore reads and writes
+  config/academic.js      Batch and term configuration
+  utils/security.js       Input sanitizers
+firestore.rules           Database access rules
+storage.rules             Storage rules (deny all)
+scripts/                  Role management (needs a service account key)
+tests/                    Unit tests and emulator rules tests
+```
+
+## Institutional information
+
+- Institution: Government Engineering College Sreekrishnapuram Palakkad (GECP)
+- Department: Electronics & Communication Engineering
+- Affiliation: APJ Abdul Kalam Technological University (KTU)
+- Location: Palakkad, Kerala 679513
