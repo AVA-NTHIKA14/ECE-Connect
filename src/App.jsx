@@ -312,32 +312,6 @@ export default function App() {
         </aside>
       )}
 
-      {/* Configuration Advisory Banner (Displayed only if Firebase environment variables are not yet set) */}
-      {!isFirebaseConfigured && (
-        <aside
-          aria-label="Configuration Alert"
-          className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-900"
-        >
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Info className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Firebase Setup Required:</strong> To enable real-time Cloud Firestore & production Firebase Auth, copy <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">.env.example</code> to <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">.env.local</code> and provide your Firebase project credentials.
-              </span>
-            </div>
-            <a
-              href="https://console.firebase.google.com"
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold underline text-amber-950 inline-flex items-center gap-1 shrink-0"
-            >
-              <span>Firebase Console</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-        </aside>
-      )}
-
       {/* Main App Container */}
       <div className="relative flex flex-col flex-1">
         {/* Navigation Bar */}

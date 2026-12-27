@@ -28,7 +28,13 @@ import { DEPARTMENT_INFO } from '../data/mockData';
 import { describeBatches } from '../config/academic';
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
-    const [isLoading, setIsLoading] = useState(false);
+  // Student Auth Modes: 'signin' | 'signup' | 'forgot' | 'verify_pending'
+  const [authMode, setAuthMode] = useState('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+
+  const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [unverifiedUser, setUnverifiedUser] = useState(null);
