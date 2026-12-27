@@ -480,6 +480,11 @@ export async function createPrivateGrievance(data, currentUser) {
 
   const now = new Date().toISOString();
   const isAnonymous = Boolean(data.isAnonymous);
+  const isOther = data.category === 'other';
+  const cleanNote = isOther ? sanitizeTitle(data.categoryNote) : '';
+  if (isOther && (!cleanNote || cleanNote.length > 60)) {
+    throw new Error('Describe the category in up to 60 characters.');
+  }
   const subjectLabel = isAnonymous ? 'Anonymous Student' : 'Student';
 
   const caseRef = doc(collection(db, 'private_grievances'));
@@ -488,6 +493,7 @@ export async function createPrivateGrievance(data, currentUser) {
   const casePayload = {
     title: cleanTitle,
     category: data.category || 'welfare',
+    ...(isOther ? { categoryNote: cleanNote } : {}),
     urgency: data.urgency || 'normal',
     isAnonymous,
     status: 'active',

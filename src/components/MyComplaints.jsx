@@ -1,3 +1,4 @@
+import { privateCategoryLabel } from '../config/categories';
 import React, { useState } from 'react';
 import {
   FileText,
@@ -203,7 +204,7 @@ export default function MyComplaints({
                     )}
 
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 ">
-                      {item.category}
+                      {privateCategoryLabel(item)}
                     </span>
 
                     <span className="text-xs text-slate-400 font-mono">

@@ -248,8 +248,14 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly([
             'title', 'category', 'urgency', 'isAnonymous', 'status', 'stage', 'isClosed',
             'subjectLabel', 'createdAt', 'updatedAt', 'resolutionNotes', 'messagesCount',
-            'lastMessageId', 'statusHistory'
+            'lastMessageId', 'statusHistory', 'categoryNote'
           ]) &&
+          // "Other" needs a short note (1-60 characters); other categories carry no note.
+          (request.resource.data.category == 'other') == ('categoryNote' in request.resource.data) &&
+          (request.resource.data.category != 'other' ||
+            (request.resource.data.categoryNote is string &&
+             request.resource.data.categoryNote.size() > 0 &&
+             request.resource.data.categoryNote.size() <= 60)) &&
           request.resource.data.stage == 'reported' &&
           request.resource.data.status == 'active' &&
           request.resource.data.isClosed == false &&

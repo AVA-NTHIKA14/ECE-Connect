@@ -626,3 +626,39 @@ test('an administrator token cannot change a public issue stage', async () => {
   await assertFails(updateDoc(doc(asAdmin(), 'public_issues', 'I1'), { stage: 'resolved' }));
 });
 
+
+// "Other" category: a short note is required and allowed only with "other".
+async function openCase(gid, data) {
+  const db = asStudent(B);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'private_grievances', gid), {
+    title: 'Other request', category: data.category,
+    ...(data.note !== undefined ? { categoryNote: data.note } : {}),
+    urgency: 'normal', isAnonymous: false, status: 'active', stage: 'reported', isClosed: false,
+    subjectLabel: 'Student', createdAt: NOW, updatedAt: NOW, resolutionNotes: null, messagesCount: 1,
+    lastMessageId: 'mNew', statusHistory: [{ stage: 'reported', note: 'submitted', updatedBy: 'Student', updatedAt: NOW }]
+  });
+  batch.set(doc(db, 'private_grievance_owners', gid), {
+    ownerUid: B.uid, isAnonymous: false, roll: 'PKD24EC024', semester: 'S5', createdAt: NOW
+  });
+  batch.set(doc(db, 'private_grievances', gid, 'messages', 'mNew'), {
+    senderRole: 'student', senderLabel: 'Student', content: 'Details', attachments: [], createdAt: NOW
+  });
+  return batch.commit();
+}
+
+test('a case in the Other category with a short note can be opened', async () => {
+  await assertSucceeds(openCase('GOTH1', { category: 'other', note: 'Hostel room allotment' }));
+});
+
+test('an Other case without a note is refused', async () => {
+  await assertFails(openCase('GOTH2', { category: 'other' }));
+});
+
+test('an Other note longer than 60 characters is refused', async () => {
+  await assertFails(openCase('GOTH3', { category: 'other', note: 'x'.repeat(61) }));
+});
+
+test('a note on a standard category is refused', async () => {
+  await assertFails(openCase('GOTH4', { category: 'academics', note: 'not allowed here' }));
+});

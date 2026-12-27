@@ -51,6 +51,7 @@ export default function NewIssueModal({
 
   // Private Specific Fields
   const [privateCategory, setPrivateCategory] = useState('attendance');
+  const [privateCategoryNote, setPrivateCategoryNote] = useState('');
   const [hidePrivateIdentity, setHidePrivateIdentity] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
@@ -105,6 +106,11 @@ export default function NewIssueModal({
       return;
     }
 
+    if (reportingMode !== 'public' && privateCategory === 'other' && !privateCategoryNote.trim()) {
+      setFormError('Describe the category, or choose one of the listed categories.');
+      return;
+    }
+
     if (!confirmedPrivacy) {
       setFormError('Please review and check the privacy confirmation before submission.');
       return;
@@ -126,6 +132,7 @@ export default function NewIssueModal({
           title: cleanTitle,
           initialMessage: cleanDesc,
           category: privateCategory,
+          ...(privateCategory === 'other' ? { categoryNote: privateCategoryNote.trim() } : {}),
           urgency,
           isAnonymous: hidePrivateIdentity
         });
@@ -374,7 +381,24 @@ export default function NewIssueModal({
                       <option value="medical">Medical Certificate &amp; Leave Review</option>
                       <option value="welfare">Emergency Financial Aid &amp; Book-Bank</option>
                       <option value="personal">Personal Student Welfare &amp; Support</option>
+                      <option value="other">Other (describe)</option>
                     </select>
+                  )}
+                  {reportingMode !== 'public' && privateCategory === 'other' && (
+                    <div className="mt-3">
+                      <label htmlFor="issue-category-note" className="block text-xs font-bold text-navy-900 mb-1.5">
+                        Describe the category (up to 60 characters)
+                      </label>
+                      <input
+                        id="issue-category-note"
+                        type="text"
+                        value={privateCategoryNote}
+                        onChange={(e) => setPrivateCategoryNote(e.target.value)}
+                        maxLength={60}
+                        placeholder="For example: Hostel room allotment"
+                        className="w-full bg-white border border-slate-300 focus:border-navy-900 rounded-lg px-3 py-2.5 text-base text-navy-900 outline-none"
+                      />
+                    </div>
                   )}
                 </div>
 
