@@ -1,3 +1,4 @@
+import { privateCategoryLabel } from '../config/categories';
 import React, { useState, useEffect } from 'react';
 import {
   Lock,
@@ -222,7 +223,7 @@ export default function ConfidentialVault({
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 ">
-                          {g.category}
+                          {privateCategoryLabel(g)}
                         </span>
                         {g.isAnonymous ? (
                           <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full flex items-center gap-1">

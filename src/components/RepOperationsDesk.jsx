@@ -1,3 +1,4 @@
+import { privateCategoryLabel } from '../config/categories';
 import React, { useState } from 'react';
 import {
   ShieldCheck,
@@ -615,7 +616,7 @@ export default function RepOperationsDesk({
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
                         <span className="font-semibold px-2 py-0.2 rounded bg-slate-100 text-slate-700 text-[10px]">
-                          {item.category}
+                          {privateCategoryLabel(item)}
                         </span>
 
                         <span>•</span>
