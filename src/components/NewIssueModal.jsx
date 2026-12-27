@@ -1,3 +1,4 @@
+import { RESPONSIBLE_REPORTING_CONFIRMATION, ANONYMOUS_REPORTING_GUIDELINES } from '../config/policies';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -26,6 +27,7 @@ export default function NewIssueModal({
   // Step 1: Mode Selection ('public' | 'private' | null)
   const [reportingMode, setReportingMode] = useState(initialMode);
   const [confirmedPrivacy, setConfirmedPrivacy] = useState(false);
+  const [confirmedResponsible, setConfirmedResponsible] = useState(false);
   const [warnSwitchMode, setWarnSwitchMode] = useState(false);
   const [pendingModeSwitch, setPendingModeSwitch] = useState(null);
 
@@ -108,6 +110,11 @@ export default function NewIssueModal({
 
     if (reportingMode !== 'public' && privateCategory === 'other' && !privateCategoryNote.trim()) {
       setFormError('Describe the category, or choose one of the listed categories.');
+      return;
+    }
+
+    if (!confirmedResponsible) {
+      setFormError('Please confirm responsible reporting before submitting.');
       return;
     }
 
@@ -563,6 +570,21 @@ export default function NewIssueModal({
                 </div>
               )}
 
+              {(reportingMode === 'public' ? hidePublicIdentity : hidePrivateIdentity) && (
+                <p className="text-xs text-slate-600 leading-relaxed">{ANONYMOUS_REPORTING_GUIDELINES}</p>
+              )}
+
+              <label htmlFor="confirm-responsible" className="flex items-start gap-2.5 cursor-pointer text-sm text-navy-900">
+                <input
+                  id="confirm-responsible"
+                  type="checkbox"
+                  checked={confirmedResponsible}
+                  onChange={(e) => setConfirmedResponsible(e.target.checked)}
+                  className="w-4 h-4 text-teal-600 rounded mt-0.5 cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-600"
+                />
+                <span className="leading-relaxed">{RESPONSIBLE_REPORTING_CONFIRMATION}</span>
+              </label>
+
               {/* Final Privacy Confirmation Required Checkbox */}
               <div className="p-3.5 rounded-lg bg-teal-50/70 border border-teal-200 space-y-1">
                 <label htmlFor="confirm-privacy" className="flex items-start gap-2.5 cursor-pointer">
@@ -615,7 +637,7 @@ export default function NewIssueModal({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting || !confirmedPrivacy}
+                    disabled={isSubmitting || !confirmedPrivacy || !confirmedResponsible}
                     className={`px-5 py-2.5 rounded-lg text-white text-base font-semibold flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 ${
                       reportingMode === 'public'
                         ? 'bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-teal-600'

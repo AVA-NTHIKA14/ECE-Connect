@@ -14,7 +14,8 @@ import {
   onAuthStateChanged,
   updateProfile
 } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { TERMS_VERSION } from '../config/terms.js';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import { BATCHES, DEFAULT_BATCH, describeBatches } from '../config/academic.js';
 
@@ -147,13 +148,21 @@ function requireFirebase() {
 async function ensureStudentProfile(sessionUser) {
   if (!db) return;
   try {
+    // Record the Terms version once (the first verified sign-in), not on every sign-in.
+    let existing = {};
+    try {
+      existing = (await getDoc(doc(db, 'users', sessionUser.uid))).data() || {};
+    } catch (_) {
+      existing = {};
+    }
     await setDoc(doc(db, 'users', sessionUser.uid), {
       email: sessionUser.email,
       displayName: sessionUser.displayName,
       rollNumber: sessionUser.rollNumber,
       semester: sessionUser.semester,
       batchYear: sessionUser.batchYear,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      ...(existing.termsVersion ? {} : { termsVersion: TERMS_VERSION, termsRecordedAt: new Date().toISOString() })
     }, { merge: true });
   } catch (err) {
     console.warn('Student profile could not be saved:', err?.code || err?.message);

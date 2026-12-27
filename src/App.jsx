@@ -10,6 +10,9 @@ const RepOperationsDesk = lazy(() => import('./components/RepOperationsDesk'));
 const ResolvedArchive = lazy(() => import('./components/ResolvedArchive'));
 const MyComplaints = lazy(() => import('./components/MyComplaints'));
 import { DEPARTMENT_INFO } from './data/mockData';
+import PolicyDialog from './components/PolicyDialog';
+import { TERMS_TITLE, TERMS_INTRO, TERMS_SECTIONS, TERMS_CLOSING } from './config/terms';
+import { PRIVACY_POLICY } from './config/policies';
 import { onAuthChange, signOutUser, isRepresentativeUser } from './services/auth';
 import {
   subscribeActivePublicIssues,
@@ -69,6 +72,7 @@ export default function App() {
   // Request to open a specific case in the Confidential Vault. A new object each time,
   // so asking for the same case twice still re-focuses it.
   const [focusRequest, setFocusRequest] = useState(null);
+  const [policyOpen, setPolicyOpen] = useState(null); // 'terms' | 'privacy' | null
   const selectedIssueForModal = selectedIssueId
     ? [...issues, ...myPublicIssues, ...repIssues].find((i) => i.id === selectedIssueId) || null
     : null;
@@ -424,6 +428,11 @@ export default function App() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
+              <button type="button" onClick={() => setPolicyOpen('terms')} className="text-teal-700 font-medium hover:underline">Terms of Use</button>
+              <button type="button" onClick={() => setPolicyOpen('terms')} className="text-teal-700 font-medium hover:underline">Community Guidelines</button>
+              <button type="button" onClick={() => setPolicyOpen('privacy')} className="text-teal-700 font-medium hover:underline">Privacy Policy</button>
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
               <span className="font-semibold text-navy-900">APJ Abdul Kalam Technological University (KTU)</span>
               <span>•</span>
@@ -434,6 +443,13 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {policyOpen === 'terms' && (
+        <PolicyDialog title={TERMS_TITLE} intro={TERMS_INTRO} sections={TERMS_SECTIONS} closing={TERMS_CLOSING} onClose={() => setPolicyOpen(null)} />
+      )}
+      {policyOpen === 'privacy' && (
+        <PolicyDialog title={PRIVACY_POLICY.title} intro={PRIVACY_POLICY.intro} sections={PRIVACY_POLICY.sections} onClose={() => setPolicyOpen(null)} />
+      )}
 
       {/* Institutional Authentication Modal */}
       {isAuthOpen && (

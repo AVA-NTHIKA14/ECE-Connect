@@ -1,3 +1,4 @@
+import { RESPECTFUL_COMMUNICATION_GUIDELINES } from '../config/policies';
 import { privateCategoryLabel } from '../config/categories';
 import React, { useState, useEffect } from 'react';
 import {
@@ -428,6 +429,9 @@ export default function ConfidentialVault({
 
               {/* Chat Composer */}
               <div className="p-3 sm:p-4 border-t border-slate-200 bg-white">
+                {messages.length === 0 && (
+                  <p className="text-xs text-slate-600 mb-2 leading-relaxed">{RESPECTFUL_COMMUNICATION_GUIDELINES}</p>
+                )}
                 {isCaseClosed && (
                   <p className="text-sm text-slate-600 mb-2" role="status">
                     This case is closed. New messages cannot be sent.
