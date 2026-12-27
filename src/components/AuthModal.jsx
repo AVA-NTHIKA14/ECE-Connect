@@ -26,6 +26,9 @@ import {
 } from '../services/auth';
 import { DEPARTMENT_INFO } from '../data/mockData';
 import { describeBatches } from '../config/academic';
+import { TERMS_TITLE, TERMS_INTRO, TERMS_SECTIONS, TERMS_CLOSING } from '../config/terms';
+import { PRIVACY_POLICY } from '../config/policies';
+import PolicyDialog from './PolicyDialog';
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   // Student Auth Modes: 'signin' | 'signup' | 'forgot' | 'verify_pending'
@@ -38,6 +41,9 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [errorMessage, setErrorMessage] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [unverifiedUser, setUnverifiedUser] = useState(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
 
   if (!isOpen) return null;
 
@@ -115,6 +121,11 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
     if (password.length < 6) {
       setErrorMessage('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (!acceptedTerms) {
+      setErrorMessage('Please read and accept the Terms of Use to create an account.');
       return;
     }
 
@@ -329,6 +340,15 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           )}
 
           {/* FORM: Sign Up */}
+          {showPrivacy && (
+            <PolicyDialog
+              title={PRIVACY_POLICY.title}
+              intro={PRIVACY_POLICY.intro}
+              sections={PRIVACY_POLICY.sections}
+              onClose={() => setShowPrivacy(false)}
+            />
+          )}
+
           {authMode === 'signup' && (
             <form onSubmit={handleSignUp} className="space-y-4">
               <div>
@@ -398,9 +418,63 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 </div>
               </div>
 
+              <div className="space-y-3">
+                <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-1 h-4 w-4 accent-teal-600"
+                  />
+                  <span>
+                    I have read and agree to the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowTerms((v) => !v)}
+                      aria-expanded={showTerms}
+                      className="font-semibold text-teal-700 underline underline-offset-2"
+                    >
+                      Terms of Use
+                    </button>{' '}
+                    and the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowPrivacy(true)}
+                      className="font-semibold text-teal-700 underline underline-offset-2"
+                    >
+                      Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+
+                {showTerms && (
+                  <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 space-y-3">
+                    <h3 className="text-sm font-semibold text-navy-900">{TERMS_TITLE}</h3>
+                    {TERMS_INTRO.map((p) => (
+                      <p key={p}>{p}</p>
+                    ))}
+                    {TERMS_SECTIONS.map((section) => (
+                      <div key={section.title} className="space-y-1.5">
+                        <h4 className="font-semibold text-navy-900">{section.title}</h4>
+                        {section.text && <p>{section.text}</p>}
+                        {section.items && (
+                          <ul className="list-disc pl-5 space-y-1">
+                            {section.items.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                    <p className="font-medium text-navy-900">{TERMS_CLOSING}</p>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || !acceptedTerms}
                 className="w-full h-11 px-5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-base font-semibold flex items-center justify-center gap-2 shadow-xs transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 {isLoading ? (
