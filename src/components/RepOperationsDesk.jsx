@@ -6,7 +6,6 @@ import {
   Clock,
   Calendar,
   AlertCircle,
-  ClipboardCheck,
   Building2,
   Archive,
   MessageSquare,
@@ -31,7 +30,7 @@ import {
   publishPrivateGrievanceToPublic
 } from '../services/db';
 import { LAB_FACILITIES } from '../data/mockData';
-import { isRepresentativeUser, OFFICIAL_REPRESENTATIVE_EMAIL } from '../services/auth';
+import { isRepresentativeUser } from '../services/auth';
 import { sanitizeTitle, sanitizeMultiline } from '../utils/security';
 
 export default function RepOperationsDesk({
@@ -41,20 +40,6 @@ export default function RepOperationsDesk({
   onSelectVaultToReply
 }) {
   const isRep = isRepresentativeUser(currentUser);
-
-  if (!isRep) {
-    return (
-      <section aria-labelledby="rep-restricted-heading" className="max-w-xl mx-auto py-16 px-4 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
-          <Lock className="w-8 h-8" aria-hidden="true" />
-        </div>
-        <h2 id="rep-restricted-heading" className="text-2xl font-bold text-navy-900 mb-2">Restricted Access: Representative Only</h2>
-        <p className="text-slate-600 text-base leading-relaxed max-w-md mx-auto mb-6">
-          The Department Operations Desk is strictly restricted to the official ECE Department Representative (<code>{OFFICIAL_REPRESENTATIVE_EMAIL}</code>). Student accounts do not have triage, milestone progression, or ticket closure authority.
-        </p>
-      </section>
-    );
-  }
 
   // Master queue view: 'all' | 'public' | 'vaults'
   const [activeSubTab, setActiveSubTab] = useState('all');
@@ -91,17 +76,30 @@ export default function RepOperationsDesk({
   const [opError, setOpError] = useState(null);
   const [opSuccess, setOpSuccess] = useState(null);
 
-  // Requisition Indent Simulation Toast
-  const [indentToast, setIndentToast] = useState(null);
+  // Early return happens only AFTER every hook above, so the hook order never changes.
+  if (!isRep) {
+    return (
+      <section aria-labelledby="rep-restricted-heading" className="max-w-xl mx-auto py-16 px-4 text-center">
+        <div className="w-16 h-16 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
+          <Lock className="w-8 h-8" aria-hidden="true" />
+        </div>
+        <h2 id="rep-restricted-heading" className="text-2xl font-bold text-navy-900 mb-2">Restricted Access: Representative Only</h2>
+        <p className="text-slate-600 text-base leading-relaxed max-w-md mx-auto mb-6">
+          The Department Operations Desk is strictly restricted to the official ECE Department Representative (an account granted the representative role). Student accounts do not have triage, milestone progression, or ticket closure authority.
+        </p>
+      </section>
+    );
+  }
 
   // Consolidated Unified Queue
   const allItems = [
     ...issues.map((i) => ({
       ...i,
       itemType: 'public',
-      displayAuthor: i.studentName || 'ECE Student',
-      displayRoll: i.authorEmail?.split('@')[0]?.toUpperCase() || 'STUDENT',
-      isAnon: Boolean(i.hideIdentity || i.studentName?.includes('Anonymous')),
+      // Public issues carry no identity; the representative cannot see who reported them.
+      displayAuthor: 'ECE Student',
+      displayRoll: 'STUDENT',
+      isAnon: Boolean(i.hideIdentity),
       locationOrTopic: i.lab || 'ECE Facility',
       engagementCount: i.upvotesCount || 0,
       engagementType: 'votes'
@@ -109,7 +107,7 @@ export default function RepOperationsDesk({
     ...vaults.map((v) => ({
       ...v,
       itemType: 'private',
-      displayAuthor: v.isAnonymous ? 'Anonymous Student' : (v.authorName || v.subjectRoll || 'Student'),
+      displayAuthor: v.isAnonymous ? 'Anonymous Student' : (v.subjectRoll || 'Student'),
       displayRoll: v.isAnonymous ? 'CONFIDENTIAL' : (v.subjectRoll || 'STUDENT'),
       isAnon: Boolean(v.isAnonymous),
       locationOrTopic: v.category ? v.category.toUpperCase() : 'WELFARE',
@@ -246,6 +244,10 @@ export default function RepOperationsDesk({
 
   // 3. Open "Mark to View Public" Modal
   const handleOpenPublishModal = (item) => {
+    if (!item.publicConsent?.given) {
+      setOpError('The student has not given consent for this case to be shown publicly.');
+      return;
+    }
     setSelectedItem(item);
     setPublishTitle(item.title || '');
     setPublishDescription(item.description || item.initialMessage || item.title || '');
@@ -293,22 +295,10 @@ export default function RepOperationsDesk({
     }
   };
 
-  // 4. Lab Indent Generator
-  const handleGenerateIndent = (item) => {
-    const indentId = `IND-GECP-${Math.floor(1000 + Math.random() * 9000)}`;
-    setIndentToast({
-      indentId,
-      title: item.title,
-      lab: item.locationOrTopic || 'ECE Lab',
-      recipient: "Lab Superintendent & HoD Dr. Vinod"
-    });
-    setTimeout(() => setIndentToast(null), 6000);
-  };
-
   return (
     <section aria-labelledby="rep-console-heading" className="space-y-6 text-left">
       {/* Executive Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-navy-900 text-white text-xs font-semibold">
@@ -317,7 +307,7 @@ export default function RepOperationsDesk({
             </div>
 
             {/* Desktop Main Heading */}
-            <h1 id="rep-console-heading" className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-navy-900 leading-tight">
+            <h1 id="rep-console-heading" className="text-3xl sm:text-[38px] font-bold tracking-tight text-navy-900 leading-tight">
               Unified Triage &amp; Action Console
             </h1>
 
@@ -338,7 +328,7 @@ export default function RepOperationsDesk({
 
         {/* Live Metrics Grid */}
         <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
             <div className="text-xs text-slate-500 font-medium">All Issues Recorded</div>
             <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
               {totalIssuesCount}
@@ -347,7 +337,7 @@ export default function RepOperationsDesk({
               {publicCount} Public • {privateCount} Confidential
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
             <div className="text-xs text-slate-500 font-medium">Active Pipeline</div>
             <div className="text-2xl sm:text-[26px] font-bold text-teal-700 tracking-tight mt-1 font-mono">
               {activePipelineCount}
@@ -356,7 +346,7 @@ export default function RepOperationsDesk({
               Requires triage or fix
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
             <div className="text-xs text-slate-500 font-medium">Critical Attention</div>
             <div className="text-2xl sm:text-[26px] font-bold text-rose-700 tracking-tight mt-1 font-mono">
               {criticalCount}
@@ -365,7 +355,7 @@ export default function RepOperationsDesk({
               High priority cases
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
             <div className="text-xs text-slate-500 font-medium">Formally Closed</div>
             <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
               {closedCount}
@@ -435,7 +425,7 @@ export default function RepOperationsDesk({
 
       {/* Feedback Toast */}
       {opSuccess && (
-        <div role="status" className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs animate-fadeIn">
+        <div role="status" className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs ">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
             <span className="font-semibold">{opSuccess}</span>
@@ -450,31 +440,8 @@ export default function RepOperationsDesk({
         </div>
       )}
 
-      {/* Indent Toast */}
-      {indentToast && (
-        <div role="status" className="p-4 rounded-xl bg-navy-900 text-white shadow-lg flex items-center justify-between text-sm animate-fadeIn">
-          <div className="flex items-center gap-3">
-            <ClipboardCheck className="w-5 h-5 text-teal-400 shrink-0" aria-hidden="true" />
-            <div>
-              <div className="font-bold text-base">
-                Department Requisition Slip Dispatched // {indentToast.indentId}
-              </div>
-              <div className="text-slate-300 mt-0.5">
-                Formal indent logged for "{indentToast.title}" in {indentToast.lab}. Forwarded to {indentToast.recipient}.
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={() => setIndentToast(null)}
-            className="text-slate-400 hover:text-white px-2 py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       {/* Search & Filter Controls */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           
           {/* Keyword Search */}
@@ -489,7 +456,7 @@ export default function RepOperationsDesk({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by title, description, case ID, lab/room, or student roll number..."
-              className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-teal-600 rounded-xl pl-9 pr-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-teal-600 rounded-lg pl-9 pr-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all focus-visible:ring-2 focus-visible:ring-teal-600"
             />
           </div>
 
@@ -503,7 +470,7 @@ export default function RepOperationsDesk({
                   id="rep-visibility-select"
                   value={visibilityFilter}
                   onChange={(e) => setVisibilityFilter(e.target.value)}
-                  className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <option value="all">All Visibility</option>
                   <option value="public">Public Issues Only</option>
@@ -519,7 +486,7 @@ export default function RepOperationsDesk({
                 id="rep-category-select"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <option value="all">All Categories</option>
                 <option value="lab">Laboratories</option>
@@ -540,7 +507,7 @@ export default function RepOperationsDesk({
                 id="rep-stage-select"
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <option value="all">All Lifecycle Stages</option>
                 <option value="reported">Reported</option>
@@ -558,7 +525,7 @@ export default function RepOperationsDesk({
                 id="rep-urgency-select"
                 value={urgencyFilter}
                 onChange={(e) => setUrgencyFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <option value="all">All Urgency</option>
                 <option value="critical">Critical</option>
@@ -571,7 +538,7 @@ export default function RepOperationsDesk({
       </div>
 
       {/* Main Unified Triage Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="font-bold text-navy-900 text-base">
@@ -594,7 +561,7 @@ export default function RepOperationsDesk({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-xs">
+              <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold text-xs">
                 <th scope="col" className="p-4">Channel &amp; Case ID</th>
                 <th scope="col" className="p-4">Title, Topic &amp; Complainant</th>
                 <th scope="col" className="p-4">Urgency</th>
@@ -615,12 +582,12 @@ export default function RepOperationsDesk({
                     <td className="p-4 whitespace-nowrap font-mono text-xs">
                       <div className="flex items-center gap-1.5 mb-1">
                         {isPublic ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold uppercase tracking-wide">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold ">
                             <Globe className="w-3 h-3 text-teal-600" aria-hidden="true" />
                             <span>Public</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-navy-900 text-white text-[10px] font-bold uppercase tracking-wide">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-navy-900 text-white text-[10px] font-bold ">
                             <Lock className="w-3 h-3 text-teal-300" aria-hidden="true" />
                             <span>Confidential</span>
                           </span>
@@ -647,7 +614,7 @@ export default function RepOperationsDesk({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-                        <span className="font-semibold px-2 py-0.2 rounded bg-slate-100 text-slate-700 uppercase text-[10px]">
+                        <span className="font-semibold px-2 py-0.2 rounded bg-slate-100 text-slate-700 text-[10px]">
                           {item.category}
                         </span>
 
@@ -739,22 +706,14 @@ export default function RepOperationsDesk({
                         {!isPublic && !isPublishedGrievance && (
                           <button
                             onClick={() => handleOpenPublishModal(item)}
-                            className="px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 hover:bg-teal-100 text-xs font-semibold flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-                            title="Publish this private grievance onto the Public Community Wall so students can track it"
+                            disabled={!item.publicConsent?.given}
+                            className="px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 hover:bg-teal-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                            title={item.publicConsent?.given
+                              ? 'Publish an anonymised summary of this case to the public wall (once per case)'
+                              : 'Available only after the student gives consent'}
                           >
                             <Share2 className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-                            <span>View Public</span>
-                          </button>
-                        )}
-
-                        {/* 3. If Public: Lab Indent Generator */}
-                        {isPublic && (
-                          <button
-                            onClick={() => handleGenerateIndent(item)}
-                            className="px-2 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-                            title="Generate Department Requisition Slip"
-                          >
-                            Indent
+                            <span>{item.publicConsent?.given ? 'View Public' : 'View Public (no consent)'}</span>
                           </button>
                         )}
 
@@ -773,7 +732,7 @@ export default function RepOperationsDesk({
                         {!isItemClosed && (
                           <button
                             onClick={() => handleOpenCloseModal(item)}
-                            className="px-3 py-1.5 rounded-lg border-2 border-red-600 text-red-600 hover:bg-red-50 text-xs font-extrabold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                            className="px-3 py-1.5 rounded-lg border-2 border-red-600 text-red-600 hover:bg-red-50 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                             title="Formally issue official CLOSED stamp and transfer to archive"
                           >
                             Close Ticket
@@ -810,11 +769,11 @@ export default function RepOperationsDesk({
           role="dialog"
           aria-modal="true"
           aria-labelledby="stage-modal-heading"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 "
         >
-          <div className="relative w-full max-w-lg bg-white rounded-2xl p-6 sm:p-7 shadow-2xl border border-slate-200 text-left">
+          <div className="relative w-full max-w-lg bg-white rounded-xl p-6 sm:p-7 shadow-md border border-slate-200 text-left">
             <div className="flex items-center justify-between mb-2">
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-full uppercase ${
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full  ${
                 selectedItem.itemType === 'public' ? 'bg-teal-50 text-teal-800' : 'bg-navy-900 text-white'
               }`}>
                 {selectedItem.itemType === 'public' ? 'Public Issue' : 'Confidential Grievance'}
@@ -836,14 +795,14 @@ export default function RepOperationsDesk({
             </p>
 
             {opError && (
-              <div role="alert" className="p-3 mb-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+              <div role="alert" className="p-3 mb-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800">
                 {opError}
               </div>
             )}
 
             <form onSubmit={handleSaveStatus} className="space-y-4">
               <div>
-                <span className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-2">
+                <span className="block text-xs font-bold text-navy-900 mb-2">
                   Select Lifecycle Stage *
                 </span>
                 <div className="grid grid-cols-2 gap-2 text-xs" role="group" aria-label="Lifecycle stages">
@@ -858,7 +817,7 @@ export default function RepOperationsDesk({
                       key={s.key}
                       aria-pressed={newStage === s.key}
                       onClick={() => setNewStage(s.key)}
-                      className={`p-2.5 rounded-xl border text-left font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                      className={`p-2.5 rounded-lg border text-left font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                         newStage === s.key
                           ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -871,7 +830,7 @@ export default function RepOperationsDesk({
               </div>
 
               <div>
-                <label htmlFor="stage-notes-input" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="stage-notes-input" className="block text-xs font-bold text-navy-900 mb-1.5">
                   Resolution Progress / Triage Note *
                 </label>
                 <textarea
@@ -881,12 +840,12 @@ export default function RepOperationsDesk({
                   value={resolutionNote}
                   onChange={(e) => setResolutionNote(e.target.value)}
                   placeholder="Detail maintenance performed, superintendent review, replacement parts, or faculty decision..."
-                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="stage-date-input" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="stage-date-input" className="block text-xs font-bold text-navy-900 mb-1.5">
                   Target Resolution Date (Optional)
                 </label>
                 <input
@@ -894,7 +853,7 @@ export default function RepOperationsDesk({
                   type="date"
                   value={targetFixDate}
                   onChange={(e) => setTargetFixDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
@@ -902,14 +861,14 @@ export default function RepOperationsDesk({
                 <button
                   type="button"
                   onClick={() => setIsEditingStatus(false)}
-                  className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-4 py-2 rounded-lg text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isOperating}
-                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   {isOperating ? (
                     <>
@@ -932,9 +891,9 @@ export default function RepOperationsDesk({
           role="dialog"
           aria-modal="true"
           aria-labelledby="close-modal-heading"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 "
         >
-          <div className="relative w-full max-w-lg bg-white rounded-2xl p-6 sm:p-7 shadow-2xl border border-slate-200 text-left">
+          <div className="relative w-full max-w-lg bg-white rounded-xl p-6 sm:p-7 shadow-md border border-slate-200 text-left">
             <div className="flex items-center justify-between mb-4">
               <div className="closed-stamp">
                 OFFICIAL CLOSED TOKEN
@@ -956,14 +915,14 @@ export default function RepOperationsDesk({
             </p>
 
             {opError && (
-              <div role="alert" className="p-3 mb-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+              <div role="alert" className="p-3 mb-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800">
                 {opError}
               </div>
             )}
 
             <form onSubmit={handleConfirmClose} className="space-y-4">
               <div>
-                <label htmlFor="close-notes-input" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="close-notes-input" className="block text-xs font-bold text-navy-900 mb-1.5">
                   Mandatory Final Resolution Log *
                 </label>
                 <textarea
@@ -973,11 +932,11 @@ export default function RepOperationsDesk({
                   value={closeResolutionNote}
                   onChange={(e) => setCloseResolutionNote(e.target.value)}
                   placeholder="Detail the technical fix completed, superintendent confirmation, replacement parts used, or faculty approval..."
-                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-red-600 rounded-xl p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-red-600"
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-red-600 rounded-lg p-3 text-base text-navy-900 placeholder-slate-400 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-red-600"
                 />
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
                 Recorded by: <strong className="text-navy-900">{currentUser?.email}</strong> (ECE Representative)
               </div>
 
@@ -985,14 +944,14 @@ export default function RepOperationsDesk({
                 <button
                   type="button"
                   onClick={() => setIsClosingIssue(false)}
-                  className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                  className="px-4 py-2 rounded-lg text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isOperating || !closeResolutionNote.trim()}
-                  className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold uppercase tracking-wider shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                  className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                 >
                   {isOperating ? (
                     <>
@@ -1015,9 +974,9 @@ export default function RepOperationsDesk({
           role="dialog"
           aria-modal="true"
           aria-labelledby="publish-modal-heading"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 "
         >
-          <div className="relative w-full max-w-lg bg-white rounded-2xl p-6 sm:p-7 shadow-2xl border border-slate-200 text-left">
+          <div className="relative w-full max-w-lg bg-white rounded-xl p-6 sm:p-7 shadow-md border border-slate-200 text-left">
             <div className="flex items-center justify-between mb-3">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800">
                 <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1040,7 +999,7 @@ export default function RepOperationsDesk({
             </p>
 
             {selectedItem.isAnon && (
-              <div className="p-3 mb-4 rounded-xl bg-slate-100 border border-slate-300 text-xs text-slate-700 flex items-center gap-2">
+              <div className="p-3 mb-4 rounded-lg bg-slate-100 border border-slate-300 text-xs text-slate-700 flex items-center gap-2">
                 <EyeOff className="w-4 h-4 text-navy-900 shrink-0" aria-hidden="true" />
                 <span>
                   <strong>Student Anonymity Preserved:</strong> The original student submitted anonymously. On the public wall, the author will strictly display as <code>ECE Student (Anonymous)</code>.
@@ -1049,14 +1008,14 @@ export default function RepOperationsDesk({
             )}
 
             {opError && (
-              <div role="alert" className="p-3 mb-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+              <div role="alert" className="p-3 mb-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800">
                 {opError}
               </div>
             )}
 
             <form onSubmit={handleConfirmPublish} className="space-y-4">
               <div>
-                <label htmlFor="pub-title-input" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="pub-title-input" className="block text-xs font-bold text-navy-900 mb-1.5">
                   Public Headline / Title *
                 </label>
                 <input
@@ -1065,20 +1024,20 @@ export default function RepOperationsDesk({
                   required
                   value={publishTitle}
                   onChange={(e) => setPublishTitle(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl px-4 py-2.5 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-4 py-2.5 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pub-cat-select" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                  <label htmlFor="pub-cat-select" className="block text-xs font-bold text-navy-900 mb-1.5">
                     Category *
                   </label>
                   <select
                     id="pub-cat-select"
                     value={publishCategory}
                     onChange={(e) => setPublishCategory(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   >
                     <option value="facility">Department Facility</option>
                     <option value="lab">Laboratory Equipment</option>
@@ -1088,14 +1047,14 @@ export default function RepOperationsDesk({
                 </div>
 
                 <div>
-                  <label htmlFor="pub-lab-select" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                  <label htmlFor="pub-lab-select" className="block text-xs font-bold text-navy-900 mb-1.5">
                     Room / Facility Location *
                   </label>
                   <select
                     id="pub-lab-select"
                     value={publishLab}
                     onChange={(e) => setPublishLab(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-3 py-2 text-base text-navy-900 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   >
                     {LAB_FACILITIES.map((facility) => (
                       <option key={facility.id} value={facility.name}>
@@ -1107,7 +1066,7 @@ export default function RepOperationsDesk({
               </div>
 
               <div>
-                <label htmlFor="pub-desc-input" className="block text-xs font-bold text-navy-900 uppercase tracking-wide mb-1.5">
+                <label htmlFor="pub-desc-input" className="block text-xs font-bold text-navy-900 mb-1.5">
                   Public Problem Description *
                 </label>
                 <textarea
@@ -1116,7 +1075,7 @@ export default function RepOperationsDesk({
                   required
                   value={publishDescription}
                   onChange={(e) => setPublishDescription(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl p-3 text-base text-navy-900 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg p-3 text-base text-navy-900 outline-none resize-none leading-relaxed focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
@@ -1124,14 +1083,14 @@ export default function RepOperationsDesk({
                 <button
                   type="button"
                   onClick={() => setIsPublishModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-4 py-2 rounded-lg text-sm text-slate-600 hover:text-navy-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isOperating}
-                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   {isOperating ? (
                     <>

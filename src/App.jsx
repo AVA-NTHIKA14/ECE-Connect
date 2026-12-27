@@ -1,19 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import Navigation from './components/Navigation';
-import AuthModal from './components/AuthModal';
 import PublicWall from './components/PublicWall';
-import NewIssueModal from './components/NewIssueModal';
-import ConfidentialVault from './components/ConfidentialVault';
-import RepOperationsDesk from './components/RepOperationsDesk';
-import ResolvedArchive from './components/ResolvedArchive';
-import MyComplaints from './components/MyComplaints';
+// Loaded on demand so the first screen stays small.
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const NewIssueModal = lazy(() => import('./components/NewIssueModal'));
 import IssueDetailsModal from './components/IssueDetailsModal';
+const ConfidentialVault = lazy(() => import('./components/ConfidentialVault'));
+const RepOperationsDesk = lazy(() => import('./components/RepOperationsDesk'));
+const ResolvedArchive = lazy(() => import('./components/ResolvedArchive'));
+const MyComplaints = lazy(() => import('./components/MyComplaints'));
 import { DEPARTMENT_INFO } from './data/mockData';
 import { onAuthChange, signOutUser, isRepresentativeUser } from './services/auth';
 import {
   subscribeActivePublicIssues,
   subscribeAllPublicIssues,
   subscribeUserGrievances,
+  subscribeOwnedPublicIssues,
+  subscribeArchivedIssues,
   createPublicIssue,
   createPrivateGrievance,
   toggleUpvote,
@@ -21,6 +24,10 @@ import {
 } from './services/db';
 import { isFirebaseConfigured } from './services/firebase';
 import { AlertCircle, Info, ExternalLink } from 'lucide-react';
+
+function TabLoading() {
+  return <div role="status" className="py-16 text-center text-sm text-slate-500">Loading...</div>;
+}
 
 export default function App() {
   // Session State from Firebase Auth
@@ -37,6 +44,8 @@ export default function App() {
   const [issuesError, setIssuesError] = useState(null);
 
   const [vaults, setVaults] = useState([]);
+  const [myPublicIssues, setMyPublicIssues] = useState([]);
+  const [closedCount, setClosedCount] = useState(null);
   const [repIssues, setRepIssues] = useState([]);
 
   // Upvote Tracking dictionary: { [issueId]: boolean }
@@ -55,7 +64,14 @@ export default function App() {
   // Modals
   const [isNewIssueOpen, setIsNewIssueOpen] = useState(false);
   const [newIssueInitialMode, setNewIssueInitialMode] = useState(null);
-  const [selectedIssueForModal, setSelectedIssueForModal] = useState(null);
+  // Store only the ID; the modal reads the live issue so it never shows a stale snapshot.
+  const [selectedIssueId, setSelectedIssueId] = useState(null);
+  // Request to open a specific case in the Confidential Vault. A new object each time,
+  // so asking for the same case twice still re-focuses it.
+  const [focusRequest, setFocusRequest] = useState(null);
+  const selectedIssueForModal = selectedIssueId
+    ? [...issues, ...myPublicIssues, ...repIssues].find((i) => i.id === selectedIssueId) || null
+    : null;
 
   // 1. Subscribe to Firebase Authentication (Runs once on mount)
   useEffect(() => {
@@ -117,6 +133,33 @@ export default function App() {
     };
   }, [currentUser]);
 
+  // Count of closed issues for the wall statistics (Firestore only).
+  useEffect(() => {
+    const unsubscribe = subscribeArchivedIssues(
+      (closed) => setClosedCount(closed.length),
+      () => setClosedCount(null)
+    );
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
+
+  // 3a. Public issues this student reported (open and closed), owner-scoped
+  useEffect(() => {
+    if (!currentUser) {
+      setMyPublicIssues([]);
+      return;
+    }
+    const unsubscribe = subscribeOwnedPublicIssues(
+      currentUser,
+      (loaded) => setMyPublicIssues(loaded),
+      () => {}
+    );
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [currentUser]);
+
   // 3b. Subscribe to All Public Issues (for Representative Desk)
   useEffect(() => {
     if (!isRepresentativeUser(currentUser)) {
@@ -147,12 +190,14 @@ export default function App() {
 
     let isMounted = true;
     const fetchVotes = async () => {
-      const votesMap = {};
-      for (const issue of issues) {
-        const hasVoted = await checkUserVote(issue.id, currentUser);
-        votesMap[issue.id] = hasVoted;
+      try {
+        const results = await Promise.all(
+          issues.map(async (issue) => [issue.id, await checkUserVote(issue.id, currentUser)])
+        );
+        if (isMounted) setUserVotes(Object.fromEntries(results));
+      } catch (err) {
+        if (isMounted) showNotification(err.message || 'Your votes could not be loaded.', 'error');
       }
-      if (isMounted) setUserVotes(votesMap);
     };
 
     fetchVotes();
@@ -185,7 +230,13 @@ export default function App() {
       setIsAuthOpen(true);
       return;
     }
-    await createPublicIssue(newIssueData, currentUser);
+    try {
+      await createPublicIssue(newIssueData, currentUser);
+      showNotification('Your complaint was submitted to the wall.', 'success');
+    } catch (err) {
+      showNotification(err.message || 'Could not submit the complaint. Please try again.', 'error');
+      throw err;
+    }
   };
 
   // Submit Private Grievance
@@ -194,8 +245,14 @@ export default function App() {
       setIsAuthOpen(true);
       return;
     }
-    await createPrivateGrievance(newGrievanceData, currentUser);
-    setActiveTab('confidential');
+    try {
+      await createPrivateGrievance(newGrievanceData, currentUser);
+      showNotification('Your confidential grievance was submitted.', 'success');
+      setActiveTab('confidential');
+    } catch (err) {
+      showNotification(err.message || 'Could not submit the grievance. Please try again.', 'error');
+      throw err;
+    }
   };
 
   // Sign Out Handler
@@ -218,7 +275,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#FAF9F6] text-[#102A56] font-sans antialiased bg-noticeboard-pattern selection:bg-[#087F8C] selection:text-white flex flex-col justify-between">
+    <div className="relative min-h-screen bg-[#FAF9F6] text-[#102A56] font-sans antialiased selection:bg-[#087F8C] selection:text-white flex flex-col justify-between">
       
       {/* Accessibility Skip Link */}
       <a
@@ -233,7 +290,7 @@ export default function App() {
         <aside
           role={notification.type === 'error' ? 'alert' : 'status'}
           aria-live="polite"
-          className={`fixed top-4 right-4 z-50 max-w-md p-4 rounded-xl shadow-lg border flex items-center justify-between gap-3 animate-fadeIn ${
+          className={`fixed top-4 right-4 z-50 max-w-md p-4 rounded-lg shadow-sm border flex items-center justify-between gap-3  ${
             notification.type === 'error'
               ? 'bg-rose-50 border-rose-200 text-rose-900'
               : notification.type === 'success'
@@ -302,6 +359,7 @@ export default function App() {
           className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 focus:outline-none"
         >
           
+          <Suspense fallback={<TabLoading />}>
           {/* VIEW 1: Community Complaint Wall */}
           {activeTab === 'public' && (
             <PublicWall
@@ -318,6 +376,7 @@ export default function App() {
                 }
               }}
               onOpenAuth={() => setIsAuthOpen(true)}
+              closedCount={closedCount}
             />
           )}
 
@@ -325,10 +384,11 @@ export default function App() {
           {activeTab === 'my_complaints' && (
             <MyComplaints
               currentUser={currentUser}
-              publicIssues={issues}
+              publicIssues={myPublicIssues}
               privateGrievances={vaults}
-              onSelectPublicIssue={(issue) => setSelectedIssueForModal(issue)}
+              onSelectPublicIssue={(issue) => setSelectedIssueId(issue.id)}
               onSelectPrivateGrievance={(g) => {
+                setFocusRequest({ id: g.id });
                 setActiveTab('confidential');
               }}
               onOpenNewModal={() => handleOpenNewIssue(null)}
@@ -342,6 +402,7 @@ export default function App() {
               currentUser={currentUser}
               onOpenAuth={() => setIsAuthOpen(true)}
               onOpenNewModal={(mode) => handleOpenNewIssue(mode || 'private')}
+              focusRequest={focusRequest}
             />
           )}
 
@@ -359,16 +420,20 @@ export default function App() {
               issues={repIssues.length > 0 ? repIssues : issues}
               vaults={vaults}
               currentUser={currentUser}
-              onSelectVaultToReply={() => setActiveTab('confidential')}
+              onSelectVaultToReply={(caseId) => {
+                setFocusRequest({ id: caseId });
+                setActiveTab('confidential');
+              }}
             />
           )}
+          </Suspense>
         </main>
 
         {/* Professional Light Theme Institutional Footer */}
         <footer className="border-t border-slate-200 bg-white py-8 px-4 sm:px-6 lg:px-8 text-xs text-slate-500 font-sans mt-12">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
                 <img
                   src="/logo.png"
                   alt="Government Engineering College Sreekrishnapuram Palakkad Institutional Crest and Department of Electronics & Communication Engineering Logo"
@@ -397,6 +462,8 @@ export default function App() {
       </div>
 
       {/* Institutional Authentication Modal */}
+      {isAuthOpen && (
+      <Suspense fallback={null}>
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
@@ -412,8 +479,12 @@ export default function App() {
           setIsAuthOpen(false);
         }}
       />
+      </Suspense>
+      )}
 
       {/* Dual Public/Private Reporting Modal */}
+      {isNewIssueOpen && (
+      <Suspense fallback={null}>
       <NewIssueModal
         isOpen={isNewIssueOpen}
         onClose={() => setIsNewIssueOpen(false)}
@@ -422,18 +493,22 @@ export default function App() {
         currentUser={currentUser}
         initialMode={newIssueInitialMode}
       />
+      </Suspense>
+      )}
 
       {/* Issue Details Modal */}
       {selectedIssueForModal && (
+        <Suspense fallback={null}>
         <IssueDetailsModal
           isOpen={Boolean(selectedIssueForModal)}
           issue={selectedIssueForModal}
           currentUser={currentUser}
           hasUpvoted={Boolean(userVotes[selectedIssueForModal.id])}
-          onClose={() => setSelectedIssueForModal(null)}
+          onClose={() => setSelectedIssueId(null)}
           onUpvote={handleUpvote}
           onOpenAuth={() => setIsAuthOpen(true)}
         />
+        </Suspense>
       )}
     </div>
   );

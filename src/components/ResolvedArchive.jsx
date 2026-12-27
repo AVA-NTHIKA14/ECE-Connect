@@ -51,14 +51,14 @@ export default function ResolvedArchive({
   return (
     <section aria-labelledby="archive-heading" className="space-y-6 text-left">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm">
         <div className="space-y-3 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[13px] font-semibold text-slate-700">
             <Archive className="w-3.5 h-3.5" />
             <span>Permanent Department Repository</span>
           </div>
 
-          <h1 id="archive-heading" className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-navy-900 leading-tight">
+          <h1 id="archive-heading" className="text-3xl sm:text-[38px] font-bold tracking-tight text-navy-900 leading-tight">
             Resolved Issues Archive
           </h1>
 
@@ -87,7 +87,7 @@ export default function ResolvedArchive({
       </div>
 
       {/* Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex items-center justify-between shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex items-center justify-between shadow-sm">
         <div className="relative flex-1">
           <label htmlFor="archive-search" className="sr-only">
             Search archived issues by keyword, equipment code, or lab
@@ -106,14 +106,14 @@ export default function ResolvedArchive({
 
       {/* Error state */}
       {errorMessage && (
-        <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+        <div role="alert" className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm">
           {errorMessage}
         </div>
       )}
 
       {/* Loading state */}
       {isLoading && (
-        <div className="p-12 text-center bg-white border border-slate-200 rounded-2xl space-y-3" role="status">
+        <div className="p-12 text-center bg-white border border-slate-200 rounded-xl space-y-3" role="status">
           <Loader2 className="w-8 h-8 text-teal-600 animate-spin mx-auto" />
           <div className="text-base font-semibold text-navy-900">Loading Archived Records...</div>
         </div>
@@ -130,7 +130,7 @@ export default function ResolvedArchive({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 ">
                       {issue.category}
                     </span>
                     <div className="closed-stamp">
@@ -151,7 +151,7 @@ export default function ResolvedArchive({
 
                   {/* Resolution Summary */}
                   {issue.resolutionNotes && (
-                    <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-slate-700 mb-4 space-y-1">
+                    <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-slate-700 mb-4 space-y-1">
                       <div className="font-bold text-emerald-950 text-[12px] flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         Formal Resolution Log
@@ -179,7 +179,7 @@ export default function ResolvedArchive({
             ))}
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3 shadow-sm">
+          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3 shadow-sm">
             <Inbox className="w-10 h-10 text-slate-300 mx-auto" />
             <h4 className="text-[18px] font-bold text-navy-900">
               No Archived Issues Found

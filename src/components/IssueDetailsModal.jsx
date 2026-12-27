@@ -81,17 +81,17 @@ export default function IssueDetailsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-navy-950/60 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-navy-950/40 "
       role="dialog"
       aria-modal="true"
       aria-labelledby="issue-modal-title"
     >
-      <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-left flex flex-col max-h-[92vh] sm:max-h-[90vh]">
+      <div className="relative w-full max-w-3xl bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden text-left flex flex-col max-h-[92vh] sm:max-h-[90vh]">
         {/* Modal Header */}
         <div className="p-4 sm:p-6 border-b border-slate-200 bg-slate-50/80 flex items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 uppercase tracking-wide inline-flex items-center gap-1.5">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 inline-flex items-center gap-1.5">
                 {issue.category === 'lab' && <FlaskConical className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />}
                 {issue.category === 'classroom' && <Tv className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
                 {issue.category === 'facility' && <Building2 className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />}
@@ -111,7 +111,7 @@ export default function IssueDetailsModal({
 
             {/* Metadata: 13-14px */}
             <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
-              <span>Reported by: <strong className="text-navy-900">{issue.studentName || 'ECE Student'}</strong></span>
+              <span>Reported by: <strong className="text-navy-900">ECE Student</strong></span>
               <span>•</span>
               <span>
                 {new Date(issue.createdAt).toLocaleDateString(undefined, {
@@ -127,7 +127,7 @@ export default function IssueDetailsModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-navy-900 hover:bg-slate-200 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="p-2 rounded-lg text-slate-400 hover:text-navy-900 hover:bg-slate-200 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             aria-label="Close details"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -138,17 +138,17 @@ export default function IssueDetailsModal({
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
           {/* Detailed Problem Description */}
           <section aria-labelledby="problem-heading">
-            <h3 id="problem-heading" className="text-xs font-bold text-navy-900 uppercase tracking-wider mb-2">
+            <h3 id="problem-heading" className="text-xs font-bold text-navy-900 mb-2">
               Problem Description
             </h3>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-base text-slate-800 leading-relaxed font-normal whitespace-pre-wrap">
+            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-base text-slate-800 leading-relaxed font-normal whitespace-pre-wrap">
               {issue.description}
             </div>
           </section>
 
           {/* Lifecycle Progress & Status Tracker */}
           <section aria-labelledby="lifecycle-heading">
-            <h3 id="lifecycle-heading" className="text-xs font-bold text-navy-900 uppercase tracking-wider mb-2">
+            <h3 id="lifecycle-heading" className="text-xs font-bold text-navy-900 mb-2">
               Lifecycle Progress
             </h3>
             <StatusTracker
@@ -164,7 +164,7 @@ export default function IssueDetailsModal({
           </section>
 
           {/* Support Bar: +1 Affects Me */}
-          <div className="p-4 rounded-xl bg-teal-50/60 border border-teal-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-4 rounded-lg bg-teal-50/60 border border-teal-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <div className="text-sm font-bold text-navy-900">
                 Are you affected by this departmental issue?
@@ -179,7 +179,7 @@ export default function IssueDetailsModal({
                 if (!currentUser) onOpenAuth();
                 else onUpvote(issue.id);
               }}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+              className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 shadow-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                 hasUpvoted
                   ? 'bg-teal-600 text-white hover:bg-teal-700'
                   : 'bg-white border border-slate-300 text-navy-900 hover:border-teal-500 hover:text-teal-700'
@@ -196,7 +196,7 @@ export default function IssueDetailsModal({
           {/* Observations & Comments Section */}
           <section aria-labelledby="observations-heading" className="space-y-4 pt-2">
             <div className="flex items-center justify-between">
-              <h3 id="observations-heading" className="text-xs font-bold text-navy-900 uppercase tracking-wider">
+              <h3 id="observations-heading" className="text-xs font-bold text-navy-900 ">
                 Student Observations ({comments.length})
               </h3>
             </div>
@@ -207,11 +207,11 @@ export default function IssueDetailsModal({
                 comments.map((c) => (
                   <article
                     key={c.id}
-                    className="p-3.5 rounded-xl bg-white border border-slate-200 text-base text-slate-700 shadow-xs space-y-1"
+                    className="p-3.5 rounded-lg bg-white border border-slate-200 text-base text-slate-700 shadow-xs space-y-1"
                   >
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span className="font-semibold text-navy-900 text-sm">
-                        {c.authorName || 'ECE Student'}
+                        ECE Student
                       </span>
                       <span className="font-mono text-xs">
                         {new Date(c.createdAt).toLocaleDateString(undefined, {
@@ -226,7 +226,7 @@ export default function IssueDetailsModal({
                   </article>
                 ))
               ) : (
-                <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-xl">
+                <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-lg">
                   No observations added yet. Be the first to share an update on this issue.
                 </div>
               )}
@@ -255,12 +255,12 @@ export default function IssueDetailsModal({
                       : 'Sign in with your institutional ID to post observations'
                   }
                   disabled={!currentUser || isSubmittingComment}
-                  className="flex-1 bg-white border border-slate-300 focus:border-teal-600 focus:ring-1 focus:ring-teal-600 rounded-xl px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all disabled:bg-slate-100 focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="flex-1 bg-white border border-slate-300 focus:border-teal-600 focus:ring-1 focus:ring-teal-600 rounded-lg px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none transition-all disabled:bg-slate-100 focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
                 <button
                   type="submit"
                   disabled={!currentUser || !commentInput.trim() || isSubmittingComment}
-                  className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold flex items-center gap-1.5 transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   {isSubmittingComment ? (
                     <>
@@ -283,7 +283,7 @@ export default function IssueDetailsModal({
         <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             Close
           </button>

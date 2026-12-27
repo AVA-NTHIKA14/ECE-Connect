@@ -2,116 +2,357 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
-    function isAuthenticated() {
+    // ------------------------------------------------------------------
+    // Identity helpers
+    // ------------------------------------------------------------------
+
+    function signedIn() {
       return request.auth != null;
     }
 
-    function isInstitutionalUser() {
-      return isAuthenticated() && 
-        request.auth.token.email != null && 
-        request.auth.token.email.matches('^.*@gecskp\\.ac\\.in$');
+    // Verified email is required for every student and representative action.
+    function verified() {
+      return signedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
     }
 
-    function isEmailVerified() {
-      return isAuthenticated() && 
-        (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password');
+    // Students: pkd(23-26)ec(001-075)@gecskp.ac.in only.
+    function isStudent() {
+      return verified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email.matches('^pkd(2[3-6])ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\\.ac\\.in$');
     }
 
-    function isRepresentative() {
-      return isAuthenticated() && (
-        request.auth.token.role == 'representative' ||
-        (exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'representative')
+    // Representative: custom claim only (set by scripts/set-representative-role.mjs).
+    function isRep() {
+      return verified() &&
+        'role' in request.auth.token &&
+        request.auth.token.role == 'representative';
+    }
+
+    // ------------------------------------------------------------------
+    // Path helpers
+    // ------------------------------------------------------------------
+
+    function issuePath(id) {
+      return /databases/$(database)/documents/public_issues/$(id);
+    }
+    function publicOwnerPath(id) {
+      return /databases/$(database)/documents/public_issue_owners/$(id);
+    }
+    function votePath(id, uid) {
+      return /databases/$(database)/documents/public_issues/$(id)/votes/$(uid);
+    }
+    function commentPath(id, cid) {
+      return /databases/$(database)/documents/public_issues/$(id)/comments/$(cid);
+    }
+    function grievancePath(gid) {
+      return /databases/$(database)/documents/private_grievances/$(gid);
+    }
+    function privateOwnerPath(gid) {
+      return /databases/$(database)/documents/private_grievance_owners/$(gid);
+    }
+    function messagePath(gid, mid) {
+      return /databases/$(database)/documents/private_grievances/$(gid)/messages/$(mid);
+    }
+
+    // Owner check that works for an existing record (get) only.
+    function isPublicIssueOwner(id) {
+      return signedIn() && exists(publicOwnerPath(id)) &&
+        get(publicOwnerPath(id)).data.ownerUid == request.auth.uid;
+    }
+    function isGrievanceOwner(gid) {
+      return signedIn() && exists(privateOwnerPath(gid)) &&
+        get(privateOwnerPath(gid)).data.ownerUid == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Ownership records: restricted, never public.
+    // ------------------------------------------------------------------
+
+    // Public issue owner: only the owner can read it (the representative cannot).
+    match /public_issue_owners/{issueId} {
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      // Created in the same batch as the issue (issue must exist after the write).
+      allow create: if isStudent() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['ownerUid', 'createdAt']) &&
+        existsAfter(issuePath(issueId));
+      allow update, delete: if false;
+    }
+
+    // Private grievance owner: owner always; representative only when NOT anonymous
+    // (used to show the roll number of a non-anonymous case).
+    match /private_grievance_owners/{gid} {
+      allow read: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (isRep() && resource.data.isAnonymous == false)
       );
+      allow create: if isStudent() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['ownerUid', 'isAnonymous', 'roll', 'semester', 'createdAt']) &&
+        request.resource.data.isAnonymous is bool &&
+        existsAfter(grievancePath(gid));
+      allow update, delete: if false;
     }
 
-    function isOwner(authorUid) {
-      return isAuthenticated() && request.auth.uid == authorUid;
-    }
-
-    // Role registry: Managed exclusively by administrative process / Firebase Console
-    match /roles/{userId} {
-      allow read: if isAuthenticated();
-      allow write: if false; // Only manageable through Firebase Admin SDK or Console
-    }
-
-    // User profiles
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && request.auth.uid == userId;
-      allow delete: if false;
-    }
-
-    // Public Community Wall Issues
+    // ------------------------------------------------------------------
+    // Public community wall
+    // ------------------------------------------------------------------
     match /public_issues/{issueId} {
-      // Anyone can read public issues on the community complaint wall
+
+      // Public wall: no identity fields are stored, so reading is open.
       allow read: if true;
 
-      // Verified students can report a public issue
-      allow create: if isInstitutionalUser() &&
-        request.resource.data.authorUid == request.auth.uid &&
+      allow create: if isStudent() &&
+        getAfter(publicOwnerPath(issueId)).data.ownerUid == request.auth.uid &&
+        // The author's own vote is written in the same batch (see votes/create).
+        existsAfter(votePath(issueId, request.auth.uid)) &&
+        request.resource.data.keys().hasOnly([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
+          'hideIdentity', 'stage', 'isClosed', 'upvotesCount', 'commentsCount',
+          'createdAt', 'updatedAt', 'resolutionNotes', 'targetFixDate', 'statusHistory'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
+          'stage', 'isClosed', 'upvotesCount', 'commentsCount', 'createdAt', 'updatedAt', 'statusHistory'
+        ]) &&
         request.resource.data.stage == 'reported' &&
-        request.resource.data.isClosed == false;
+        request.resource.data.isClosed == false &&
+        request.resource.data.upvotesCount == 1 &&
+        request.resource.data.commentsCount == 0 &&
+        request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 &&
+        request.resource.data.description is string && request.resource.data.description.size() > 0 && request.resource.data.description.size() <= 5000 &&
+        request.resource.data.statusHistory.size() == 1;
 
-      // Status, stage, and closure updates are restricted to authorized representatives.
-      // Complainants can only update details if not closed and only specific non-status fields.
-      allow update: if isRepresentative() || (
-        isOwner(resource.data.authorUid) &&
-        resource.data.isClosed == false &&
-        request.resource.data.stage == resource.data.stage &&
-        request.resource.data.isClosed == resource.data.isClosed
-      );
+      // Representative: triage and closure fields only. Counts and identity cannot change.
+      function repUpdate() {
+        return isRep() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'stage', 'isClosed', 'closedAt', 'closedBy', 'resolutionNotes',
+            'targetFixDate', 'statusHistory', 'updatedAt'
+          ]);
+      }
 
-      // Prevent accidental or malicious permanent deletion
+      // Owner: edit details only while the issue is open. No stage, history or counts.
+      function ownerDetailsUpdate() {
+        return isStudent() &&
+          isPublicIssueOwner(issueId) &&
+          resource.data.isClosed == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency', 'updatedAt'
+          ]);
+      }
+
+      // Any verified student: +1 / -1 vote, tied to the student's own vote document.
+      function voteCountUpdate() {
+        return isStudent() &&
+          resource.data.isClosed == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotesCount', 'updatedAt']) &&
+          (
+            (request.resource.data.upvotesCount == resource.data.upvotesCount + 1 &&
+              existsAfter(votePath(issueId, request.auth.uid)) &&
+              getAfter(votePath(issueId, request.auth.uid)).data.uid == request.auth.uid) ||
+            (request.resource.data.upvotesCount == resource.data.upvotesCount - 1 &&
+              !existsAfter(votePath(issueId, request.auth.uid)))
+          );
+      }
+
+      // Any verified student: +1 comment, tied to the comment document in the same batch.
+      function commentCountUpdate() {
+        return isStudent() &&
+          resource.data.isClosed == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'lastCommentId', 'updatedAt']) &&
+          request.resource.data.commentsCount == resource.data.commentsCount + 1 &&
+          existsAfter(commentPath(issueId, request.resource.data.lastCommentId));
+      }
+
+      // Representative "View Public": an anonymised issue created with its case link.
+      // The case side (publishUpdate) checks that this issue exists in the same batch.
+      allow create: if isRep() &&
+        request.resource.data.keys().hasOnly([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency', 'hideIdentity',
+          'stage', 'isClosed', 'upvotesCount', 'commentsCount', 'createdAt', 'updatedAt',
+          'resolutionNotes', 'targetFixDate', 'statusHistory', 'sourceCaseId', 'publishedFromCase'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency', 'hideIdentity',
+          'stage', 'isClosed', 'upvotesCount', 'commentsCount', 'createdAt', 'updatedAt',
+          'statusHistory', 'sourceCaseId', 'publishedFromCase'
+        ]) &&
+        request.resource.data.publishedFromCase == true &&
+        request.resource.data.hideIdentity == true &&
+        request.resource.data.upvotesCount == 0 &&
+        request.resource.data.commentsCount == 0 &&
+        request.resource.data.isClosed is bool &&
+        request.resource.data.statusHistory.size() == 1 &&
+        request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 &&
+        request.resource.data.description is string && request.resource.data.description.size() > 0 && request.resource.data.description.size() <= 5000 &&
+        getAfter(/databases/$(database)/documents/private_grievances/$(request.resource.data.sourceCaseId)).data.publicIssueId == issueId;
+
+      allow update: if repUpdate() || ownerDetailsUpdate() || voteCountUpdate() || commentCountUpdate();
       allow delete: if false;
 
-      // Subcollection: Votes (+1 Affects Me)
-      // Anyone can read vote counts; voting requires institutional authentication
-      match /votes/{userId} {
-        allow read: if true;
-        allow create, delete: if isInstitutionalUser() && request.auth.uid == userId;
+      // One vote per student: the document ID is the student's UID.
+      match /votes/{uid} {
+        // A student can read only their own vote.
+        allow read: if signedIn() && request.auth.uid == uid;
+
+        allow create: if isStudent() && request.auth.uid == uid &&
+          request.resource.data.uid == uid &&
+          request.resource.data.keys().hasOnly(['uid', 'votedAt']) &&
+          (
+            // Existing issue: the count must rise by exactly one in the same batch.
+            (exists(issuePath(issueId)) &&
+              get(issuePath(issueId)).data.isClosed == false &&
+              getAfter(issuePath(issueId)).data.upvotesCount == get(issuePath(issueId)).data.upvotesCount + 1) ||
+            // Author's automatic vote during creation: the issue is new in this batch.
+            (!exists(issuePath(issueId)) &&
+              getAfter(issuePath(issueId)).data.upvotesCount == 1)
+          );
+
+        allow delete: if isStudent() && request.auth.uid == uid &&
+          resource.data.uid == uid &&
+          get(issuePath(issueId)).data.isClosed == false &&
+          getAfter(issuePath(issueId)).data.upvotesCount == get(issuePath(issueId)).data.upvotesCount - 1;
+
         allow update: if false;
       }
 
-      // Subcollection: Comments / Community Observations
-      // Anyone can read comments; posting requires institutional authentication
+      // Comments: readable by everyone (no identity stored). Count is tied to the comment.
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if isInstitutionalUser() && 
-          request.resource.data.authorUid == request.auth.uid;
-        allow update, delete: if isRepresentative() || 
-          (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+        allow create: if isStudent() &&
+          get(issuePath(issueId)).data.isClosed == false &&
+          request.resource.data.keys().hasOnly(['text', 'createdAt']) &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000 &&
+          getAfter(issuePath(issueId)).data.lastCommentId == commentId;
+        allow update, delete: if false;
       }
     }
 
-    // Confidential Grievances (Private Vault)
-    match /private_grievances/{grievanceId} {
-      // Strictly restricted to the complaint owner or verified representatives
-      allow read: if isRepresentative() || isOwner(resource.data.authorUid);
+    // ------------------------------------------------------------------
+    // Confidential vault
+    // ------------------------------------------------------------------
+    match /private_grievances/{gid} {
 
-      // Verified students can create their own private grievances
-      allow create: if isInstitutionalUser() &&
-        request.resource.data.authorUid == request.auth.uid;
+      // Owner (by ownership record) or representative. Students cannot list.
+      allow get: if isRep() || isGrievanceOwner(gid);
+      allow list: if isRep();
 
-      // Updates restricted to the owner (if not closed) or authorized representative
-      allow update: if isRepresentative() || (
-        isOwner(resource.data.authorUid) && 
-        resource.data.isClosed == false &&
-        request.resource.data.stage == resource.data.stage
-      );
+      function grievanceCreate() {
+        return isStudent() &&
+          existsAfter(privateOwnerPath(gid)) &&
+          request.resource.data.keys().hasOnly([
+            'title', 'category', 'urgency', 'isAnonymous', 'status', 'stage', 'isClosed',
+            'subjectLabel', 'createdAt', 'updatedAt', 'resolutionNotes', 'messagesCount',
+            'lastMessageId', 'statusHistory'
+          ]) &&
+          request.resource.data.stage == 'reported' &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.isClosed == false &&
+          request.resource.data.messagesCount == 1 &&
+          request.resource.data.statusHistory.size() == 1 &&
+          request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 &&
+          request.resource.data.isAnonymous is bool &&
+          existsAfter(messagePath(gid, request.resource.data.lastMessageId));
+      }
 
+      // Representative triage and closure: stage, status, resolution and history only.
+      function repTriage() {
+        return isRep() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'stage', 'status', 'isClosed', 'closedAt', 'closedBy', 'resolutionNotes',
+            'targetFixDate', 'statusHistory', 'updatedAt'
+          ]);
+      }
+
+      // Student consent for "View Public": recorded by the owner, changeable only until published.
+      function consentUpdate() {
+        return isGrievanceOwner(gid) &&
+          !('publicIssueId' in resource.data && resource.data.publicIssueId != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicConsent', 'updatedAt']) &&
+          request.resource.data.publicConsent.keys().hasOnly(['given', 'recordedAt']) &&
+          request.resource.data.publicConsent.given is bool;
+      }
+
+      // Representative publish: only with recorded consent, only once per case, and only
+      // together with the new public issue that points back to this case (checked on both sides).
+      function publishUpdate() {
+        return isRep() &&
+          'publicConsent' in resource.data &&
+          resource.data.publicConsent.given == true &&
+          !('publicIssueId' in resource.data && resource.data.publicIssueId != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'publicIssueId', 'isPubliclyViewable', 'updatedAt', 'statusHistory'
+          ]) &&
+          request.resource.data.publicIssueId is string &&
+          request.resource.data.isPubliclyViewable == true &&
+          existsAfter(/databases/$(database)/documents/public_issues/$(request.resource.data.publicIssueId)) &&
+          getAfter(/databases/$(database)/documents/public_issues/$(request.resource.data.publicIssueId)).data.sourceCaseId == gid &&
+          getAfter(/databases/$(database)/documents/public_issues/$(request.resource.data.publicIssueId)).data.publishedFromCase == true;
+      }
+
+      // A new message (by the representative, or by the owner while the case is open).
+      // The counter may rise by one only when that message exists in this batch.
+      function messageBump() {
+        return (isRep() || (isGrievanceOwner(gid) && resource.data.isClosed == false)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'messagesCount', 'lastMessageId', 'updatedAt'
+          ]) &&
+          request.resource.data.messagesCount == resource.data.messagesCount + 1 &&
+          existsAfter(messagePath(gid, request.resource.data.lastMessageId));
+      }
+
+      allow create: if grievanceCreate();
+      allow update: if repTriage() || messageBump() || consentUpdate() || publishUpdate();
       allow delete: if false;
 
-      // Subcollection: 2-Way Private Messages
-      match /messages/{messageId} {
-        allow read: if isRepresentative() || 
-          isOwner(get(/databases/$(database)/documents/private_grievances/$(grievanceId)).data.authorUid);
-        allow create: if (isRepresentative() || 
-          isOwner(get(/databases/$(database)/documents/private_grievances/$(grievanceId)).data.authorUid)) &&
-          request.resource.data.senderUid == request.auth.uid;
+      // Two-way messages. No sender UID or email is stored.
+      match /messages/{mid} {
+        allow read: if isRep() || isGrievanceOwner(gid);
+
+        allow create: if
+          (
+            (isRep() &&
+              request.resource.data.senderRole == 'rep' &&
+              request.resource.data.senderLabel == 'ECE Representative' &&
+              // Closed cases take no new messages, from either side.
+              get(grievancePath(gid)).data.isClosed == false)
+            ||
+            (isStudent() &&
+              request.resource.data.senderRole == 'student' &&
+              request.resource.data.senderLabel in ['Student', 'Anonymous Student (Vault Owner)'] &&
+              (
+                // Existing case: owner, and the case is still open.
+                (exists(privateOwnerPath(gid)) && isGrievanceOwner(gid) &&
+                  get(grievancePath(gid)).data.isClosed == false) ||
+                // Initial message written in the same batch as the new case.
+                (!exists(privateOwnerPath(gid)) &&
+                  getAfter(privateOwnerPath(gid)).data.ownerUid == request.auth.uid)
+              )
+            )
+          ) &&
+          request.resource.data.keys().hasOnly(['senderRole', 'senderLabel', 'content', 'attachments', 'createdAt']) &&
+          request.resource.data.content is string &&
+          request.resource.data.content.size() > 0 && request.resource.data.content.size() <= 2000 &&
+          request.resource.data.attachments.size() == 0 &&
+          // The parent case must point at this message in the same batch.
+          getAfter(grievancePath(gid)).data.lastMessageId == mid;
+
         allow update, delete: if false;
       }
+    }
+
+    // ------------------------------------------------------------------
+    // User profiles: owner only (verified).
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if verified() && request.auth.uid == userId;
+      allow create, update: if verified() && request.auth.uid == userId;
+      allow delete: if false;
     }
   }
 }

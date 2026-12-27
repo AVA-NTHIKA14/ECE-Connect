@@ -32,7 +32,7 @@ export default function StatusTracker({
   return (
     <div className="space-y-3 text-left">
       {/* 4-Stage Connected Milestone Stepper */}
-      <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-3 sm:p-4">
+      <div className="bg-slate-50/80 border border-slate-200 rounded-lg p-3 sm:p-4">
         <div className="flex items-center justify-between text-[13px] mb-3">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-navy-900">Current Status:</span>
@@ -113,7 +113,7 @@ export default function StatusTracker({
         <div className="space-y-3">
           {/* Resolution Notes Box */}
           {resolutionNotes && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 text-navy-900">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3.5 text-navy-900">
               <div className="flex items-center justify-between mb-1.5 font-bold text-emerald-950 text-[13px]">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -134,7 +134,7 @@ export default function StatusTracker({
 
           {/* Chronological Status Audit Trail */}
           {statusHistory && statusHistory.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
               <div className="font-bold text-navy-900 mb-2.5 flex items-center gap-1.5 text-[14px]">
                 <Clock className="w-4 h-4 text-teal-600" />
                 Progress Timeline ({statusHistory.length})

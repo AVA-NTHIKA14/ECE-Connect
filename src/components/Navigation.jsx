@@ -25,7 +25,7 @@ export default function Navigation({
   const isRep = isRepresentativeUser(currentUser);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/95 ">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
         
         {/* Brand / Department Logo Lockup */}
@@ -34,7 +34,7 @@ export default function Navigation({
           onClick={() => setActiveTab('public')}
           title="ECE Connect — Government Engineering College Sreekrishnapuram Palakkad"
         >
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-50 border border-slate-200 p-1 flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:border-teal-500 shadow-xs">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-slate-50 border border-slate-200 p-1 flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:border-teal-500 shadow-xs">
             <img
               src="/logo.png"
               alt="Government Engineering College Sreekrishnapuram Palakkad Institutional Crest and Department of Electronics & Communication Engineering Logo"
@@ -43,7 +43,7 @@ export default function Navigation({
           </div>
           <div className="flex flex-col text-left">
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="font-extrabold text-[15px] sm:text-[17px] tracking-tight text-navy-900 group-hover:text-teal-700 transition-colors whitespace-nowrap">
+              <span className="font-bold text-[15px] sm:text-[17px] tracking-tight text-navy-900 group-hover:text-teal-700 transition-colors whitespace-nowrap">
                 ECE Connect
               </span>
               <span className="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 whitespace-nowrap">
@@ -152,7 +152,7 @@ export default function Navigation({
             >
               <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
               <span>Rep Desk</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-500 " />
             </button>
           )}
         </nav>

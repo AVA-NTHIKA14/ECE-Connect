@@ -41,14 +41,14 @@ export default function IssueCard({
   return (
     <article
       aria-labelledby={`issue-card-title-${issue.id}`}
-      className="noticeboard-card pin-accent p-5 sm:p-6 text-left flex flex-col justify-between group transition-all duration-200 border border-slate-200"
+      className="noticeboard-card p-5 sm:p-6 text-left flex flex-col justify-between group transition-all duration-200 border border-slate-200"
     >
       <div>
         {/* Top Metadata Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5 pt-1">
           <div className="flex flex-wrap items-center gap-2">
             {/* Category Tag with dedicated Lucide Icon */}
-            <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 uppercase tracking-wide inline-flex items-center gap-1.5">
+            <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5">
               {issue.category === 'lab' && (
                 <>
                   <FlaskConical className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
@@ -138,7 +138,7 @@ export default function IssueCard({
 
         {/* Latest Activity / Update info */}
         {latestHistory && (
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 flex items-start gap-2 mb-4">
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 flex items-start gap-2 mb-4">
             <Clock className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
             <div className="line-clamp-2 text-[13px] leading-relaxed">
               <strong className="text-navy-900 font-semibold">Latest Update: </strong>
@@ -152,7 +152,7 @@ export default function IssueCard({
       <div className="pt-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
         {/* Reporter info: 13-14px */}
         <div className="text-[13px] text-slate-500 font-normal">
-          Reported by <span className="font-semibold text-navy-900">{issue.studentName || 'ECE Student'}</span>
+          Reported by <span className="font-semibold text-navy-900">ECE Student</span>
           <span className="mx-1.5 text-slate-300">•</span>
           <span>{new Date(issue.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
         </div>

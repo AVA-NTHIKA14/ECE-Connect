@@ -20,7 +20,8 @@ import {
 import {
   subscribeUserGrievances,
   subscribeGrievanceMessages,
-  sendGrievanceMessage
+  sendGrievanceMessage,
+  setPublicConsent
 } from '../services/db';
 import { isRepresentativeUser } from '../services/auth';
 import { sanitizeMultiline } from '../utils/security';
@@ -28,7 +29,8 @@ import { sanitizeMultiline } from '../utils/security';
 export default function ConfidentialVault({
   currentUser,
   onOpenAuth,
-  onOpenNewModal
+  onOpenNewModal,
+  focusRequest = null
 }) {
   const [grievances, setGrievances] = useState([]);
   const [selectedGrievanceId, setSelectedGrievanceId] = useState(null);
@@ -38,6 +40,22 @@ export default function ConfidentialVault({
   const [isLoadingGrievances, setIsLoadingGrievances] = useState(true);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'chat'
   const [chatError, setChatError] = useState(null);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentError, setConsentError] = useState(null);
+  // Drafts belong to one case: clear the reply box when the active case changes.
+  useEffect(() => {
+    setChatInput('');
+    setChatError(null);
+    setConsentError(null);
+  }, [selectedGrievanceId]);
+
+  // Open the case the user asked for (e.g. "Reply" from the Operations Desk).
+  useEffect(() => {
+    if (focusRequest?.id) {
+      setSelectedGrievanceId(focusRequest.id);
+      setMobileView('chat');
+    }
+  }, [focusRequest]);
 
   const isRep = isRepresentativeUser(currentUser);
 
@@ -55,13 +73,12 @@ export default function ConfidentialVault({
       (data) => {
         setGrievances(data);
         setIsLoadingGrievances(false);
-        if (data.length > 0) {
-          if (!selectedGrievanceId || !data.some((d) => d.id === selectedGrievanceId)) {
-            setSelectedGrievanceId(data[0].id);
-          }
-        } else {
-          setSelectedGrievanceId(null);
-        }
+        // Keep the case the user is viewing. Only fall back when it no longer exists
+        // (or nothing is selected yet). Never reset on every snapshot.
+        setSelectedGrievanceId((prev) => {
+          if (prev && data.some((d) => d.id === prev)) return prev;
+          return data.length > 0 ? data[0].id : null;
+        });
       },
       () => {
         setIsLoadingGrievances(false);
@@ -89,13 +106,15 @@ export default function ConfidentialVault({
     };
   }, [selectedGrievanceId]);
 
-  const activeGrievance = grievances.find((g) => g.id === selectedGrievanceId) || grievances[0];
+  // No fallback to another case: the chat must always match the case that is selected.
+  const activeGrievance = grievances.find((g) => g.id === selectedGrievanceId) || null;
+  const isCaseClosed = Boolean(activeGrievance?.isClosed);
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
     setChatError(null);
     const cleaned = sanitizeMultiline(chatInput);
-    if (!cleaned || !activeGrievance || !currentUser) return;
+    if (!cleaned || !activeGrievance || !currentUser || activeGrievance.isClosed) return;
 
     try {
       setIsSending(true);
@@ -111,8 +130,8 @@ export default function ConfidentialVault({
   // Not signed in state
   if (!currentUser) {
     return (
-      <section aria-labelledby="vault-auth-heading" className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center max-w-xl mx-auto space-y-4 shadow-sm">
-        <div className="w-14 h-14 rounded-2xl bg-slate-100 text-navy-900 flex items-center justify-center mx-auto shadow-xs">
+      <section aria-labelledby="vault-auth-heading" className="bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center max-w-xl mx-auto space-y-4 shadow-sm">
+        <div className="w-14 h-14 rounded-xl bg-slate-100 text-navy-900 flex items-center justify-center mx-auto shadow-xs">
           <Lock className="w-7 h-7" aria-hidden="true" />
         </div>
         <h2 id="vault-auth-heading" className="text-2xl font-bold text-navy-900 tracking-tight">
@@ -124,7 +143,7 @@ export default function ConfidentialVault({
         <div className="pt-2">
           <button
             onClick={onOpenAuth}
-            className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-base inline-flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+            className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-base inline-flex items-center gap-2 shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
           >
             <LogIn className="w-4 h-4" aria-hidden="true" />
             <span>Sign In to Access Vault</span>
@@ -137,7 +156,7 @@ export default function ConfidentialVault({
   return (
     <section aria-labelledby="vault-heading" className="space-y-6 text-left">
       {/* Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-navy-50 border border-navy-200 text-xs font-semibold text-navy-900">
@@ -146,7 +165,7 @@ export default function ConfidentialVault({
             </div>
 
             {/* Main Desktop Heading: 36-44px */}
-            <h1 id="vault-heading" className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-navy-900 leading-tight">
+            <h1 id="vault-heading" className="text-3xl sm:text-[38px] font-bold tracking-tight text-navy-900 leading-tight">
               Confidential Welfare Vault
             </h1>
 
@@ -159,7 +178,7 @@ export default function ConfidentialVault({
           <div className="w-full sm:w-auto shrink-0">
             <button
               onClick={() => onOpenNewModal('private')}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-base flex items-center justify-center gap-2 shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2"
+              className="w-full sm:w-auto px-5 py-3 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold text-base flex items-center justify-center gap-2 shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
               <span>Raise Private Grievance</span>
@@ -173,7 +192,7 @@ export default function ConfidentialVault({
         
         {/* Left Sidebar: Active Private Grievances */}
         <aside aria-label="Confidential grievances list" className={`lg:col-span-4 space-y-3 ${mobileView === 'chat' ? 'hidden lg:block' : 'block'}`}>
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between text-sm font-bold text-navy-900">
               <h2>{isRep ? 'All Authorized Grievances' : 'Your Confidential Grievances'}</h2>
               <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
@@ -195,14 +214,14 @@ export default function ConfidentialVault({
                         setSelectedGrievanceId(g.id);
                         setMobileView('chat');
                       }}
-                      className={`w-full text-left p-3.5 rounded-xl border transition-all ${
+                      className={`w-full text-left p-3.5 rounded-lg border transition-all ${
                         isSelected
                           ? 'bg-teal-50 border-teal-500 shadow-xs'
                           : 'bg-white border-slate-200 hover:border-slate-300'
                       } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 ">
                           {g.category}
                         </span>
                         {g.isAnonymous ? (
@@ -212,7 +231,7 @@ export default function ConfidentialVault({
                           </span>
                         ) : (
                           <span className="text-xs font-semibold text-slate-700 truncate max-w-[160px]">
-                            {g.authorName || g.subjectRoll}
+                            {g.subjectRoll || 'Student'}
                           </span>
                         )}
                       </div>
@@ -231,7 +250,7 @@ export default function ConfidentialVault({
                   );
                 })
               ) : (
-                <div className="p-6 text-center text-sm text-slate-600 bg-slate-50 border border-dashed border-slate-200 rounded-xl space-y-2">
+                <div className="p-6 text-center text-sm text-slate-600 bg-slate-50 border border-dashed border-slate-200 rounded-lg space-y-2">
                   <div className="font-medium text-navy-900">No confidential cases on record.</div>
                   <p className="text-sm text-slate-500 leading-normal">
                     Submit a private academic or welfare inquiry to connect with the representative.
@@ -249,7 +268,7 @@ export default function ConfidentialVault({
           </div>
         </aside>
 
-        {/* Right Pane: 2-Way Encrypted Chat Stream */}
+        {/* Right Pane: two-way confidential chat for the selected case */}
         <section aria-label="Grievance dialogue details" className={`lg:col-span-8 ${mobileView === 'list' ? 'hidden lg:block' : 'block'}`}>
           {/* Mobile Back Button */}
           <div className="lg:hidden mb-3">
@@ -262,7 +281,7 @@ export default function ConfidentialVault({
             </button>
           </div>
           {activeGrievance ? (
-            <div className="bg-white border border-slate-200 rounded-2xl flex flex-col h-[600px] shadow-sm overflow-hidden">
+            <div className="bg-white border border-slate-200 rounded-xl flex flex-col h-[600px] shadow-sm overflow-hidden">
               
               {/* Chat Header */}
               <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
@@ -281,7 +300,7 @@ export default function ConfidentialVault({
                     <span className="text-sm font-bold text-navy-900">
                       {activeGrievance.isAnonymous
                         ? (isRep ? 'Anonymous Student' : `${currentUser.displayName || currentUser.rollNumber} (Masked to Rep)`)
-                        : (activeGrievance.authorName || activeGrievance.subjectRoll || 'Student')}
+                        : (activeGrievance.subjectRoll || 'Student')}
                     </span>
                     <span className="font-mono text-xs text-navy-900 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 font-bold">
                       {activeGrievance.isAnonymous
@@ -294,14 +313,43 @@ export default function ConfidentialVault({
                       </span>
                     )}
                     <span className="text-xs text-slate-500 font-mono">
-                      {activeGrievance.isAnonymous
-                        ? (isRep ? '[Identity Protected]' : `(${activeGrievance.authorEmail})`)
-                        : `(${activeGrievance.authorEmail})`}
+                      {activeGrievance.isAnonymous ? (isRep ? '[Identity Protected]' : 'Masked') : ''}
                     </span>
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold text-navy-900 tracking-tight">
                     {activeGrievance.title}
                   </h3>
+                  {!isRep && !activeGrievance.publicIssueId && (
+                    <div className="mt-2 text-xs text-slate-600 space-y-1.5">
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          disabled={consentBusy}
+                          checked={Boolean(activeGrievance.publicConsent?.given)}
+                          onChange={async (e) => {
+                            setConsentBusy(true);
+                            setConsentError(null);
+                            try {
+                              await setPublicConsent(activeGrievance.id, e.target.checked, currentUser);
+                            } catch (err) {
+                              setConsentError(err.message);
+                            } finally {
+                              setConsentBusy(false);
+                            }
+                          }}
+                        />
+                        <span>
+                          Allow the representative to publish an anonymised summary of this case to the public wall.
+                          You can change this until it is published.
+                        </span>
+                      </label>
+                      {consentError && <div role="alert" className="text-rose-700">{consentError}</div>}
+                    </div>
+                  )}
+                  {!isRep && activeGrievance.publicIssueId && (
+                    <div className="mt-2 text-xs text-slate-600">This case has been published to the public wall.</div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -329,7 +377,7 @@ export default function ConfidentialVault({
 
               {/* Chat Error Banner */}
               {chatError && (
-                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex items-center justify-between gap-2 mx-4 mt-3">
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center justify-between gap-2 mx-4 mt-3">
                   <div className="flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
                     <span>{chatError}</span>
@@ -364,7 +412,7 @@ export default function ConfidentialVault({
                       </div>
 
                       <div
-                        className={`max-w-xl p-4 rounded-2xl text-base leading-relaxed whitespace-pre-wrap shadow-xs ${
+                        className={`max-w-xl p-4 rounded-xl text-base leading-relaxed whitespace-pre-wrap shadow-xs ${
                           isRepSender
                             ? 'bg-navy-900 text-white rounded-tl-sm'
                             : 'bg-white text-navy-900 border border-slate-200 rounded-tr-sm'
@@ -379,6 +427,11 @@ export default function ConfidentialVault({
 
               {/* Chat Composer */}
               <div className="p-3 sm:p-4 border-t border-slate-200 bg-white">
+                {isCaseClosed && (
+                  <p className="text-sm text-slate-600 mb-2" role="status">
+                    This case is closed. New messages cannot be sent.
+                  </p>
+                )}
                 <form onSubmit={handleSendMessage} className="flex items-center gap-2">
                   <label htmlFor="confidential-chat-input" className="sr-only">
                     {isRep ? 'Type representative advisory reply' : 'Reply in confidential advisory channel'}
@@ -388,18 +441,21 @@ export default function ConfidentialVault({
                     type="text"
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
+                    disabled={isCaseClosed}
                     placeholder={
-                      isRep
+                      isCaseClosed
+                        ? 'Case closed'
+                        : isRep
                         ? 'Type representative advisory reply...'
                         : 'Reply in this confidential advisory channel...'
                     }
-                    className="flex-1 bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-xl px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="flex-1 bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   />
 
                   <button
                     type="submit"
-                    disabled={!chatInput.trim() || isSending}
-                    className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center gap-1.5 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                    disabled={!chatInput.trim() || isSending || isCaseClosed}
+                    className="px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center gap-1.5 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
                   >
                     {isSending ? (
                       <>
@@ -418,8 +474,8 @@ export default function ConfidentialVault({
 
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-14 text-center space-y-4 shadow-sm flex flex-col items-center justify-center min-h-[420px]">
-              <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shadow-2xs">
+            <div className="bg-white border border-slate-200 rounded-xl p-8 sm:p-14 text-center space-y-4 shadow-sm flex flex-col items-center justify-center min-h-[420px]">
+              <div className="w-14 h-14 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shadow-2xs">
                 <Lock className="w-7 h-7" aria-hidden="true" />
               </div>
               <div className="space-y-1.5 max-w-md">
@@ -435,7 +491,7 @@ export default function ConfidentialVault({
               <div className="pt-2">
                 <button
                   onClick={() => onOpenNewModal('private')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#087F8C] hover:bg-[#06636E] text-white font-semibold text-base shadow-xs hover:shadow transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F8C] focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#087F8C] hover:bg-[#06636E] text-white font-semibold text-base shadow-xs hover:shadow transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F8C] focus-visible:ring-offset-2"
                 >
                   <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                   <span>Raise Private Grievance</span>
