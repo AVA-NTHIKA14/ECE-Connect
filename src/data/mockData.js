@@ -14,12 +14,16 @@ export const DEPARTMENT_INFO = {
 };
 
 export const LAB_FACILITIES = [
-  { id: "ec-1st-year", name: "EC 1st Year Class" },
-  { id: "ec-2nd-year", name: "2nd Year EC Class" },
-  { id: "ec-3rd-year", name: "3rd Year EC Class" },
-  { id: "ec-4th-year", name: "4th Year Class" },
-  { id: "analog-circuit-lab", name: "Analog Circuit Lab" },
-  { id: "adv-comm-lab", name: "Advanced Communication Lab" },
+  { id: "ec-1st-year-classroom", name: "1st Year EC Classroom" },
+  { id: "ec-2nd-year-classroom", name: "2nd Year EC Classroom" },
+  { id: "ec-3rd-year-classroom", name: "3rd Year EC Classroom" },
+  { id: "ec-4th-year-classroom", name: "4th Year EC Classroom" },
   { id: "basic-electronics-lab", name: "Basic Electronics Lab" },
-  { id: "digital-circuits-lab", name: "Digital Circuits Lab" }
+  { id: "digital-system-lab", name: "Digital System Lab" },
+  { id: "analog-system-lab", name: "Analog System Lab" },
+  { id: "advanced-communication-lab", name: "Advanced Communication Lab" },
+  { id: "software-lab", name: "Software Lab" },
+  { id: "project-lab", name: "Project Lab" },
+  { id: "seminar-lab", name: "Seminar Lab" },
+  { id: "department-library", name: "Department Library" }
 ];

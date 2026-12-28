@@ -47,7 +47,13 @@ export default {
       },
       fontFamily: {
         sans: ['"Poppins"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        mono: ['"JetBrains Mono"', '"Space Mono"', 'monospace'],
+        // Keep existing font-mono utility markup on the site's Poppins typeface.
+        mono: ['"Poppins"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+      },
+      borderRadius: {
+        lg: '0.5rem',
+        xl: '0.625rem',
+        '2xl': '0.75rem',
       },
       boxShadow: {
         'paper': '0 1px 3px 0 rgba(16, 42, 86, 0.05), 0 1px 2px -1px rgba(16, 42, 86, 0.05)',

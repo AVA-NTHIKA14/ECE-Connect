@@ -68,6 +68,7 @@ test('student email pattern accepts only the batch roll format', () => {
   assert.equal(validateStudentEmail('pkd23ec001@gecskp.ac.in'), true);
   assert.equal(validateStudentEmail('PKD26EC075@gecskp.ac.in'), true);
   assert.equal(validateStudentEmail('pkd23ec076@gecskp.ac.in'), false);
+  assert.equal(validateStudentEmail('pkd2xec001@gecskp.ac.in'), false);
   assert.equal(validateStudentEmail('ece.rep@gecskp.ac.in'), false);
   assert.equal(validateStudentEmail(REP_STUDENT_EMAIL), true);
 });

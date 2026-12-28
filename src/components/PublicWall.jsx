@@ -69,21 +69,20 @@ export default function PublicWall({
   return (
     <section aria-labelledby="wall-heading" className="space-y-6 text-left">
       {/* Complaint Wall Header Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm">
+      <div className="pb-6 sm:pb-7 border-b border-slate-200">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-[13px] font-semibold text-teal-800">
-              <span className="w-2 h-2 rounded-full bg-teal-600" />
-              <span>GECP ECE Department Complaint Wall</span>
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="text-[11px] uppercase tracking-[0.12em] font-semibold text-teal-700">
+              GECP · ECE Department
             </div>
 
             {/* Desktop Main Heading: 36-44px */}
-            <h1 id="wall-heading" className="text-3xl sm:text-[38px] font-bold tracking-tight text-navy-900 leading-tight">
+            <h1 id="wall-heading" className="text-3xl sm:text-[36px] font-semibold tracking-tight text-navy-900 leading-tight">
               ECE Complaint Wall
             </h1>
 
             {/* Body Text: minimum 16px (1rem) */}
-            <p className="text-base text-slate-800 leading-relaxed font-normal">
+            <p className="text-[15px] text-slate-600 leading-relaxed font-normal">
               A transparent, student-driven grievance wall for issues affecting laboratories, classroom facilities, and academic scheduling at {DEPARTMENT_INFO.institution}. Support shared concerns with <span className="font-semibold text-teal-700">+1 Affects Me</span> to escalate priorities to department representatives and faculty.
             </p>
           </div>
@@ -93,7 +92,7 @@ export default function PublicWall({
             <button
               onClick={onOpenNewModal}
               aria-label="Raise new department concern on the Complaint Wall"
-              className="w-full sm:w-auto px-5 py-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[15px] flex items-center justify-center gap-2 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600 focus-visible:outline-none active:scale-[0.99]"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-md bg-teal-700 hover:bg-teal-800 text-white font-semibold text-[14px] flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600 focus-visible:outline-none"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
               <span>Raise Department Concern</span>
@@ -102,28 +101,28 @@ export default function PublicWall({
         </div>
 
         {/* Cohesive Stats Overview Bar */}
-        <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Open Concerns</div>
-            <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
+        <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-5">
+          <div className="border-l-2 border-slate-200 pl-3">
+            <div className="text-[12px] text-slate-500 font-medium">Open concerns</div>
+            <div className="text-2xl font-semibold text-navy-900 tracking-tight mt-0.5">
               {isLoading ? '...' : openCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">In Progress</div>
-            <div className="text-2xl sm:text-[26px] font-bold text-teal-700 tracking-tight mt-1 font-mono">
+          <div className="border-l-2 border-teal-600 pl-3">
+            <div className="text-[12px] text-slate-500 font-medium">In progress</div>
+            <div className="text-2xl font-semibold text-navy-900 tracking-tight mt-0.5">
               {isLoading ? '...' : inProgressCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Closed (Archive)</div>
-            <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
+          <div className="border-l-2 border-slate-200 pl-3">
+            <div className="text-[12px] text-slate-500 font-medium">Closed</div>
+            <div className="text-2xl font-semibold text-navy-900 tracking-tight mt-0.5">
               {closedCount === null ? '...' : closedCount}
             </div>
           </div>
-          <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 border border-slate-200/80">
-            <div className="text-[12px] sm:text-[13px] text-slate-500 font-medium">Upvotes (Open)</div>
-            <div className="text-2xl sm:text-[26px] font-bold text-navy-900 tracking-tight mt-1 font-mono">
+          <div className="border-l-2 border-slate-200 pl-3">
+            <div className="text-[12px] text-slate-500 font-medium">Support</div>
+            <div className="text-2xl font-semibold text-navy-900 tracking-tight mt-0.5">
               {isLoading ? '...' : openUpvotes}
             </div>
           </div>
@@ -131,7 +130,7 @@ export default function PublicWall({
       </div>
 
       {/* Filter, Search & Sort Bar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Search Bar */}
         <div className="relative flex-1">
           <label htmlFor="search-issues" className="sr-only">
@@ -144,7 +143,7 @@ export default function PublicWall({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by classroom, lab room, or problem description..."
-            className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 rounded-lg pl-9 pr-8 py-2 text-[14px] text-navy-900 placeholder-slate-400 outline-none transition-colors"
+            className="w-full bg-white border border-slate-300 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 rounded-md pl-9 pr-8 py-2.5 text-[14px] text-navy-900 placeholder-slate-400 outline-none"
           />
           {searchTerm && (
             <button
@@ -167,13 +166,14 @@ export default function PublicWall({
               aria-label="Filter issues by department category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full md:w-auto bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 cursor-pointer"
+              className="w-full md:w-auto bg-white border border-slate-300 rounded-md px-3 py-2.5 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 cursor-pointer"
             >
               <option value="all">All Categories</option>
               <option value="lab">Laboratories</option>
               <option value="classroom">Classroom AV</option>
               <option value="facility">Department Facility</option>
               <option value="academics">KTU Academics</option>
+              <option value="other">Other</option>
             </select>
           </div>
 
@@ -185,7 +185,7 @@ export default function PublicWall({
               aria-label="Filter issues by resolution stage"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="w-full md:w-auto bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 cursor-pointer"
+              className="w-full md:w-auto bg-white border border-slate-300 rounded-md px-3 py-2.5 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 cursor-pointer"
             >
               <option value="all">All Stages</option>
               <option value="reported">Reported</option>
@@ -203,7 +203,7 @@ export default function PublicWall({
               aria-label="Sort department issues"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="w-full md:w-auto bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 cursor-pointer"
+              className="w-full md:w-auto bg-white border border-slate-300 rounded-md px-3 py-2.5 text-[13px] font-medium text-slate-700 outline-none hover:border-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 cursor-pointer"
             >
               <option value="recent">Sort: Most Recent</option>
               <option value="upvotes">Sort: Most +1 Affects Me</option>
@@ -240,7 +240,7 @@ export default function PublicWall({
       {/* Grid of Pinned Cards: 2 Columns on Desktop, 1 on Mobile */}
       {!isLoading && (
         sortedIssues.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sortedIssues.map((issue) => (
               <IssueCard
                 key={issue.id}

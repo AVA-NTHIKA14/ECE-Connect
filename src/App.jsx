@@ -26,7 +26,7 @@ import {
   checkUserVote
 } from './services/db';
 import { isFirebaseConfigured } from './services/firebase';
-import { AlertCircle, Info, ExternalLink } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 function TabLoading() {
   return <div role="status" className="py-16 text-center text-sm text-slate-500">Loading...</div>;
@@ -279,7 +279,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#FAF9F6] text-[#102A56] font-sans antialiased selection:bg-[#087F8C] selection:text-white flex flex-col justify-between">
+    <div className="relative min-h-screen bg-[#F7F8FA] text-[#102A56] font-sans antialiased selection:bg-[#087F8C] selection:text-white flex flex-col justify-between">
       
       {/* Accessibility Skip Link */}
       <a
@@ -334,7 +334,7 @@ export default function App() {
         <main
           id="main-content"
           tabIndex="-1"
-          className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 focus:outline-none"
+          className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 focus:outline-none"
         >
           
           <Suspense fallback={<TabLoading />}>
@@ -408,10 +408,10 @@ export default function App() {
         </main>
 
         {/* Professional Light Theme Institutional Footer */}
-        <footer className="border-t border-slate-200 bg-white py-8 px-4 sm:px-6 lg:px-8 text-xs text-slate-500 font-sans mt-12">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
+        <footer className="border-t border-slate-200 bg-white px-4 sm:px-6 lg:px-8 text-slate-600 font-sans mt-12">
+          <div className="max-w-7xl mx-auto py-7 sm:py-8 grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-7 lg:gap-10">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-md bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0">
                 <img
                   src="/logo.png"
                   alt="Government Engineering College Sreekrishnapuram Palakkad Institutional Crest and Department of Electronics & Communication Engineering Logo"
@@ -419,27 +419,27 @@ export default function App() {
                 />
               </div>
               <div>
-                <div className="text-navy-900 font-bold text-xs">
-                  ECE Connect • {DEPARTMENT_INFO.shortInstitution}
+                <div className="text-navy-900 font-semibold text-sm">
+                  ECE Connect <span className="text-slate-400 font-normal">/ {DEPARTMENT_INFO.shortInstitution}</span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5 font-normal">
-                  {DEPARTMENT_INFO.department} • {DEPARTMENT_INFO.institution}
+                <div className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {DEPARTMENT_INFO.department}
+                </div>
+                <div className="text-xs text-slate-500 leading-relaxed">
+                  {DEPARTMENT_INFO.institution}
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
-              <button type="button" onClick={() => setPolicyOpen('terms')} className="text-teal-700 font-medium hover:underline">Terms of Use</button>
-              <button type="button" onClick={() => setPolicyOpen('terms')} className="text-teal-700 font-medium hover:underline">Community Guidelines</button>
-              <button type="button" onClick={() => setPolicyOpen('privacy')} className="text-teal-700 font-medium hover:underline">Privacy Policy</button>
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.1em] text-slate-500 font-semibold mb-2.5">Information</div>
+              <nav aria-label="Footer links" className="flex flex-col items-start gap-2 text-[13px]">
+                <button type="button" onClick={() => setPolicyOpen('terms')} className="text-slate-700 hover:text-teal-700">Terms of Use</button>
+                <button type="button" onClick={() => setPolicyOpen('terms')} className="text-slate-700 hover:text-teal-700">Community Guidelines</button>
+                <button type="button" onClick={() => setPolicyOpen('privacy')} className="text-slate-700 hover:text-teal-700">Privacy Policy</button>
+              </nav>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
-              <span className="font-semibold text-navy-900">APJ Abdul Kalam Technological University (KTU)</span>
-              <span>•</span>
-              <span>Palakkad, Kerala</span>
-              <span>•</span>
-              <span className="text-teal-700 font-medium">Department Grievance & Facility Portal</span>
-            </div>
+
           </div>
         </footer>
       </div>

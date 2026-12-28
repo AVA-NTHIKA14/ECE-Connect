@@ -17,11 +17,20 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
 
-    // Students: pkd(23-26)ec(001-075)@gecskp.ac.in only.
+    // Students: pkd(23-26)ec(001-075)@gecskp.ac.in only, matching src/services/auth.js.
     function isStudent() {
       return verified() &&
         'email' in request.auth.token &&
-        request.auth.token.email.matches('^pkd(2[3-6])ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\\.ac\\.in$');
+        request.auth.token.email.matches('^pkd(23yy|23|24yy|24|25yy|25|26yy|26)ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\\.ac\\.in$');
+    }
+
+    // Signed-in institutional students may submit complaints and confidential
+    // grievances before completing email verification. Other public-wall actions
+    // continue to use isStudent().
+    function isStudentAccount() {
+      return signedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email.matches('^pkd(23yy|23|24yy|24|25yy|25|26yy|26)ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\\.ac\\.in$');
     }
 
     // Representative: custom claim only (set by scripts/set-representative-role.mjs).
@@ -75,7 +84,7 @@ service cloud.firestore {
     match /public_issue_owners/{issueId} {
       allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
       // Created in the same batch as the issue (issue must exist after the write).
-      allow create: if isStudent() &&
+      allow create: if isStudentAccount() &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.keys().hasOnly(['ownerUid', 'createdAt']) &&
         existsAfter(issuePath(issueId));
@@ -89,7 +98,7 @@ service cloud.firestore {
         resource.data.ownerUid == request.auth.uid ||
         (isRep() && resource.data.isAnonymous == false)
       );
-      allow create: if isStudent() &&
+      allow create: if isStudentAccount() &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.keys().hasOnly(['ownerUid', 'isAnonymous', 'roll', 'semester', 'createdAt']) &&
         request.resource.data.isAnonymous is bool &&
@@ -105,14 +114,15 @@ service cloud.firestore {
       // Public wall: no identity fields are stored, so reading is open.
       allow read: if true;
 
-      allow create: if isStudent() &&
+      allow create: if isStudentAccount() &&
         getAfter(publicOwnerPath(issueId)).data.ownerUid == request.auth.uid &&
         // The author's own vote is written in the same batch (see votes/create).
         existsAfter(votePath(issueId, request.auth.uid)) &&
         request.resource.data.keys().hasOnly([
           'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
           'hideIdentity', 'stage', 'isClosed', 'upvotesCount', 'commentsCount',
-          'createdAt', 'updatedAt', 'resolutionNotes', 'targetFixDate', 'statusHistory'
+          'createdAt', 'updatedAt', 'resolutionNotes', 'targetFixDate', 'statusHistory',
+          'categoryNote'
         ]) &&
         request.resource.data.keys().hasAll([
           'title', 'description', 'category', 'lab', 'equipmentCode', 'urgency',
@@ -120,6 +130,11 @@ service cloud.firestore {
         ]) &&
         request.resource.data.stage == 'reported' &&
         request.resource.data.isClosed == false &&
+        (request.resource.data.category == 'other') == ('categoryNote' in request.resource.data) &&
+        (request.resource.data.category != 'other' ||
+          (request.resource.data.categoryNote is string &&
+           request.resource.data.categoryNote.size() > 0 &&
+           request.resource.data.categoryNote.size() <= 60)) &&
         request.resource.data.upvotesCount == 1 &&
         request.resource.data.commentsCount == 0 &&
         request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 &&
@@ -199,7 +214,7 @@ service cloud.firestore {
         // A student can read only their own vote.
         allow read: if signedIn() && request.auth.uid == uid;
 
-        allow create: if isStudent() && request.auth.uid == uid &&
+        allow create: if isStudentAccount() && request.auth.uid == uid &&
           request.resource.data.uid == uid &&
           request.resource.data.keys().hasOnly(['uid', 'votedAt']) &&
           (
@@ -243,7 +258,7 @@ service cloud.firestore {
       allow list: if isRep();
 
       function grievanceCreate() {
-        return isStudent() &&
+        return isStudentAccount() &&
           existsAfter(privateOwnerPath(gid)) &&
           request.resource.data.keys().hasOnly([
             'title', 'category', 'urgency', 'isAnonymous', 'status', 'stage', 'isClosed',
@@ -328,7 +343,7 @@ service cloud.firestore {
               // Closed cases take no new messages, from either side.
               get(grievancePath(gid)).data.isClosed == false)
             ||
-            (isStudent() &&
+            (isStudentAccount() &&
               request.resource.data.senderRole == 'student' &&
               request.resource.data.senderLabel in ['Student', 'Anonymous Student (Vault Owner)'] &&
               (

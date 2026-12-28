@@ -494,6 +494,7 @@ export default function RepOperationsDesk({
                 <option value="classroom">Classroom AV</option>
                 <option value="facility">Department Facility</option>
                 <option value="academics">KTU Academics</option>
+                <option value="other">Other</option>
                 <option value="attendance">Attendance Condonation</option>
                 <option value="medical">Medical Review</option>
                 <option value="welfare">Student Welfare</option>

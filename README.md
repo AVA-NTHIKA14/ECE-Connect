@@ -77,6 +77,7 @@ npm run test:emulator
 
 Create a `.env.local` file from `.env.example` and fill in the Firebase web configuration. Do not commit `.env.local`.
 
+
 ## Managing roles
 
 Role changes run locally with a Firebase service account key. The key must be stored outside the repository and never committed.

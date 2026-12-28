@@ -4,7 +4,8 @@
 // Identity comes from Firebase Auth. The representative role comes ONLY from the
 // Firebase custom claim `role: "representative"`, set with the local Admin SDK
 // script in scripts/set-representative-role.mjs. A signed-in user without a
-// verified email is treated as signed out by the app and denied by the rules.
+// Valid institutional student accounts can use confidential grievances immediately;
+// verified email is still required for public-wall actions and representative access.
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -24,17 +25,9 @@ const LEGACY_SESSION_KEY = 'ece_connect_active_auth_user';
 
 export const REPRESENTATIVE_ROLE = 'representative';
 
-// Accepted student roll emails. Batch semesters are configured in src/config/academic.js.
-const rawEnvRegex = typeof import.meta !== 'undefined' && import.meta.env
-  ? import.meta.env.VITE_STUDENT_EMAIL_REGEX
-  : undefined;
-
-// Sanitize potential double-escaped backslashes from .env files
-const sanitizedEnvRegex = rawEnvRegex ? rawEnvRegex.replace(/\\\\/g, '\\') : undefined;
-
-export const STUDENT_EMAIL_REGEX = sanitizedEnvRegex
-  ? new RegExp(sanitizedEnvRegex, 'i')
-  : /^pkd(2[3-6]|2x)ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\.ac\.in$/i;
+// Keep this allowlist aligned with firestore.rules; every accepted student account
+// must also be authorized by the database.
+export const STUDENT_EMAIL_REGEX = /^pkd(23yy|23|24yy|24|25yy|25|26yy|26)ec0(0[1-9]|[1-6][0-9]|7[0-5])@gecskp\.ac\.in$/i;
 
 /**
  * Normalizes email by trimming whitespace and converting to lowercase.
@@ -65,9 +58,9 @@ export function isRepresentativeUser(user) {
  */
 export function getStudentBatchInfo(email) {
   const normalized = normalizeEmail(email);
-  const match = normalized.match(/^pkd(2[3-6]|2x)ec0(0[1-9]|[1-6][0-9]|7[0-5])@/i);
+  const match = normalized.match(STUDENT_EMAIL_REGEX);
   if (!match) return null;
-  const batchCode = match[1].toLowerCase();
+  const batchCode = match[1].slice(0, 2).toLowerCase();
   const rollSuffix = match[2];
 
   const info = BATCHES[batchCode] || DEFAULT_BATCH;
@@ -94,6 +87,11 @@ export function isValidInstitutionalEmail(email) {
   const normalized = normalizeEmail(email);
   if (!isInstitutionalDomain(normalized)) return false;
   return validateStudentEmail(normalized);
+}
+
+/** True for an authenticated student account, including while email verification is pending. */
+export function isStudentAccount(user) {
+  return Boolean(user && validateStudentEmail(user.email));
 }
 
 /**
@@ -171,7 +169,8 @@ async function ensureStudentProfile(sessionUser) {
 
 /**
  * Sign up a new institutional student with Firebase Authentication.
- * The account is not usable until the verification link is clicked.
+ * Confidential grievance access is available immediately; email verification remains
+ * required for public-wall actions.
  */
 export async function signUpStudent(email, password, fullName) {
   const normalized = normalizeEmail(email);
@@ -198,16 +197,15 @@ export async function signUpStudent(email, password, fullName) {
   try {
     await sendEmailVerification(user);
   } catch (_) {
-    // The user can request the link again from the verification screen.
+    // Verification remains available for public-wall access.
   }
 
-  return user;
+  return readSessionUser(user);
 }
 
 /**
  * Sign in a student with institutional email and password.
- * Returns the in-app user. Its emailVerified flag tells the caller whether
- * verification is still pending.
+ * Returns the in-app user. Student grievance access is available before verification.
  */
 export async function signInUser(email, password) {
   const normalized = normalizeEmail(email);
@@ -265,8 +263,8 @@ export async function signOutUser() {
 }
 
 /**
- * Subscribe to Firebase auth state. The callback receives a verified in-app user
- * or null. Unverified accounts are reported as signed out.
+ * Subscribe to Firebase auth state. Valid student accounts remain signed in while
+ * email verification is pending; individual Firestore rules gate restricted actions.
  * Returns an unsubscribe function.
  */
 export function onAuthChange(callback) {
@@ -300,6 +298,9 @@ export function onAuthChange(callback) {
     }
 
     if (ticket !== latest) return;
-    callback(sessionUser && sessionUser.emailVerified ? sessionUser : null);
+    const allowedSession = sessionUser && (
+      isValidInstitutionalEmail(sessionUser.email) || isRepresentativeUser(sessionUser)
+    ) ? sessionUser : null;
+    callback(allowedSession);
   });
 }

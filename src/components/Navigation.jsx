@@ -25,8 +25,8 @@ export default function Navigation({
   const isRep = isRepresentativeUser(currentUser);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/95 ">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-[68px] flex items-center justify-between gap-2 sm:gap-4">
         
         {/* Brand / Department Logo Lockup */}
         <div
@@ -59,16 +59,16 @@ export default function Navigation({
         {/* Central Navigation Tabs (Desktop) */}
         <nav
           aria-label="Department Navigation"
-          className="hidden md:flex items-center p-1 bg-slate-100/90 border border-slate-200/90 rounded-full text-[13px] shrink-0"
+          className="hidden lg:flex h-full items-center gap-1 text-[13px] shrink-0"
         >
           {/* Community Complaint Wall */}
           <button
             onClick={() => setActiveTab('public')}
             aria-current={activeTab === 'public' ? 'page' : undefined}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all duration-150 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none ${
+            className={`h-full flex items-center gap-2 px-3 border-b-2 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 focus-visible:outline-none ${
               activeTab === 'public'
-                ? 'bg-white text-navy-900 shadow-sm'
-                : 'text-slate-600 hover:text-navy-900'
+                ? 'border-teal-700 text-navy-900'
+                : 'border-transparent text-slate-600 hover:text-navy-900'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 text-teal-600" />
@@ -89,10 +89,10 @@ export default function Navigation({
             <button
               onClick={() => setActiveTab('my_complaints')}
               aria-current={activeTab === 'my_complaints' ? 'page' : undefined}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all duration-150 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none ${
+              className={`h-full flex items-center gap-2 px-3 border-b-2 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 focus-visible:outline-none ${
                 activeTab === 'my_complaints'
-                  ? 'bg-white text-navy-900 shadow-sm'
-                  : 'text-slate-600 hover:text-navy-900'
+                  ? 'border-teal-700 text-navy-900'
+                  : 'border-transparent text-slate-600 hover:text-navy-900'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -104,10 +104,10 @@ export default function Navigation({
           <button
             onClick={() => setActiveTab('confidential')}
             aria-current={activeTab === 'confidential' ? 'page' : undefined}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all duration-150 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none ${
+            className={`h-full flex items-center gap-2 px-3 border-b-2 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 focus-visible:outline-none ${
               activeTab === 'confidential'
-                ? 'bg-white text-navy-900 shadow-sm'
-                : 'text-slate-600 hover:text-navy-900'
+                ? 'border-teal-700 text-navy-900'
+                : 'border-transparent text-slate-600 hover:text-navy-900'
             }`}
           >
             <Lock className="w-3.5 h-3.5" />
@@ -129,10 +129,10 @@ export default function Navigation({
           <button
             onClick={() => setActiveTab('archive')}
             aria-current={activeTab === 'archive' ? 'page' : undefined}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all duration-150 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none ${
+            className={`h-full flex items-center gap-2 px-3 border-b-2 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 focus-visible:outline-none ${
               activeTab === 'archive'
-                ? 'bg-white text-navy-900 shadow-sm'
-                : 'text-slate-600 hover:text-navy-900'
+                ? 'border-teal-700 text-navy-900'
+                : 'border-transparent text-slate-600 hover:text-navy-900'
             }`}
           >
             <Archive className="w-3.5 h-3.5" />
@@ -144,10 +144,10 @@ export default function Navigation({
             <button
               onClick={() => setActiveTab('operations')}
               aria-current={activeTab === 'operations' ? 'page' : undefined}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all duration-150 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none ${
+              className={`h-full flex items-center gap-2 px-3 border-b-2 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 focus-visible:outline-none ${
                 activeTab === 'operations'
-                  ? 'bg-navy-900 text-white shadow-sm'
-                  : 'text-navy-900 hover:bg-slate-200'
+                  ? 'border-navy-900 text-navy-900'
+                  : 'border-transparent text-slate-600 hover:text-navy-900'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
@@ -206,7 +206,7 @@ export default function Navigation({
             <button
               onClick={onOpenAuth}
               aria-label="Sign In to ECE Connect"
-              className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-9 sm:h-10 px-3.5 sm:px-5 rounded-full bg-[#087F8C] hover:bg-[#06636E] text-white text-[13px] sm:text-[14px] font-semibold tracking-normal shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#087F8C] focus-visible:outline-none whitespace-nowrap shrink-0"
+              className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-9 sm:h-10 px-3.5 sm:px-4 rounded-md bg-[#087F8C] hover:bg-[#06636E] text-white text-[13px] sm:text-[14px] font-semibold tracking-normal focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#087F8C] focus-visible:outline-none whitespace-nowrap shrink-0"
             >
               <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white group-hover:translate-x-0.5 transition-transform duration-150" aria-hidden="true" />
               <span>Sign In</span>
@@ -218,7 +218,7 @@ export default function Navigation({
       {/* Mobile Sub-Navigation Bar with Lucide Icons */}
       <nav
         aria-label="Mobile Navigation"
-        className="flex md:hidden overflow-x-auto border-t border-slate-200 px-2 py-1.5 gap-1.5 bg-slate-50 text-[12px] no-scrollbar"
+        className="flex lg:hidden overflow-x-auto border-t border-slate-200 px-2 py-1.5 gap-1.5 bg-white text-[12px] no-scrollbar"
       >
         <button
           onClick={() => setActiveTab('public')}

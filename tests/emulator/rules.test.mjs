@@ -167,6 +167,16 @@ test('an address outside the batch pattern (pkd27ec001) is refused', async () =>
   await assertFails(batch.commit());
 });
 
+test('an address rejected by the app batch allowlist (pkd2xec001) is refused by Firestore', async () => {
+  const who = { uid: 'uidX', email: 'pkd2xec001@gecskp.ac.in' };
+  const db = env.authenticatedContext(who.uid, { email: who.email, email_verified: true }).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'public_issues', 'IX'), validIssue());
+  batch.set(doc(db, 'public_issue_owners', 'IX'), { ownerUid: who.uid, createdAt: NOW });
+  batch.set(doc(db, 'public_issues', 'IX', 'votes', who.uid), { uid: who.uid, votedAt: NOW });
+  await assertFails(batch.commit());
+});
+
 test('an unverified account cannot read its own profile', async () => {
   const db = asUnverified();
   await assertFails(setDoc(doc(db, 'users', UNVERIFIED.uid), { email: UNVERIFIED.email }));
@@ -183,6 +193,46 @@ test('a verified student can submit a complaint with the author vote in one batc
   batch.set(doc(db, 'public_issue_owners', 'I2'), { ownerUid: B.uid, createdAt: NOW });
   batch.set(doc(db, 'public_issues', 'I2', 'votes', B.uid), { uid: B.uid, votedAt: NOW });
   await assertSucceeds(batch.commit());
+});
+
+test('a verified student can submit an Other category with a short category note', async () => {
+  const db = asStudent(B);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'public_issues', 'I2'), {
+    ...validIssue(),
+    category: 'other',
+    categoryNote: 'Campus network'
+  });
+  batch.set(doc(db, 'public_issue_owners', 'I2'), { ownerUid: B.uid, createdAt: NOW });
+  batch.set(doc(db, 'public_issues', 'I2', 'votes', B.uid), { uid: B.uid, votedAt: NOW });
+  await assertSucceeds(batch.commit());
+});
+
+test('an Other category requires a non-empty note of at most 60 characters', async () => {
+  for (const note of [undefined, '', 'x'.repeat(61)]) {
+    const db = asStudent(B);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'public_issues', 'I2'), {
+      ...validIssue(),
+      category: 'other',
+      ...(note !== undefined ? { categoryNote: note } : {})
+    });
+    batch.set(doc(db, 'public_issue_owners', 'I2'), { ownerUid: B.uid, createdAt: NOW });
+    batch.set(doc(db, 'public_issues', 'I2', 'votes', B.uid), { uid: B.uid, votedAt: NOW });
+    await assertFails(batch.commit());
+  }
+});
+
+test('a standard category cannot include an Other category note', async () => {
+  const db = asStudent(B);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'public_issues', 'I2'), {
+    ...validIssue(),
+    categoryNote: 'Campus network'
+  });
+  batch.set(doc(db, 'public_issue_owners', 'I2'), { ownerUid: B.uid, createdAt: NOW });
+  batch.set(doc(db, 'public_issues', 'I2', 'votes', B.uid), { uid: B.uid, votedAt: NOW });
+  await assertFails(batch.commit());
 });
 
 test('a complaint with an identity field (authorUid) is refused', async () => {
@@ -497,7 +547,7 @@ test('Storage is closed: the representative cannot read a file', async () => {
 
 test('Storage is closed: the owner cannot write a file', async () => {
   const storage = env.authenticatedContext(A.uid, { email: A.email, email_verified: true }).storage();
-  await assertFails(uploadBytes(ref(storage, 'public_attachments/I1/photo.png'), new Uint8Array([1]), {
+  await assertFails(uploadBytes(ref(storage, 'public-issues/I1/evidence.txt'), new Uint8Array([1]), {
     contentType: 'image/png'
   }));
 });

@@ -48,6 +48,7 @@ export default function NewIssueModal({
 
   // Public Specific Fields
   const [publicCategory, setPublicCategory] = useState('lab');
+  const [publicCategoryNote, setPublicCategoryNote] = useState('');
   const [labId, setLabId] = useState(LAB_FACILITIES[0]?.name || 'EC 1st Year Class');
   const [hidePublicIdentity, setHidePublicIdentity] = useState(true); // Complainant identity hidden by default
 
@@ -67,6 +68,7 @@ export default function NewIssueModal({
     setDescription('');
     setUrgency('normal');
     setPublicCategory('lab');
+    setPublicCategoryNote('');
     setLabId(LAB_FACILITIES[0]?.name || 'EC 1st Year Class');
     setHidePublicIdentity(true);
     setPrivateCategory('attendance');
@@ -113,6 +115,11 @@ export default function NewIssueModal({
       return;
     }
 
+    if (reportingMode === 'public' && publicCategory === 'other' && !publicCategoryNote.trim()) {
+      setFormError('Please describe the category, or choose one of the listed categories.');
+      return;
+    }
+
     if (!confirmedResponsible) {
       setFormError('Please confirm responsible reporting before submitting.');
       return;
@@ -130,6 +137,7 @@ export default function NewIssueModal({
           title: cleanTitle,
           description: cleanDesc,
           category: publicCategory,
+          ...(publicCategory === 'other' ? { categoryNote: publicCategoryNote.trim() } : {}),
           lab: labId,
           urgency,
           hideIdentity: hidePublicIdentity
@@ -375,6 +383,7 @@ export default function NewIssueModal({
                       <option value="classroom">Classroom AV / Projector</option>
                       <option value="facility">Department Facility / Power</option>
                       <option value="academics">KTU Academics / Timetable</option>
+                      <option value="other">Other (describe)</option>
                     </select>
                   ) : (
                     <select
@@ -390,6 +399,23 @@ export default function NewIssueModal({
                       <option value="personal">Personal Student Welfare &amp; Support</option>
                       <option value="other">Other (describe)</option>
                     </select>
+                  )}
+                  {reportingMode === 'public' && publicCategory === 'other' && (
+                    <div className="mt-3">
+                      <label htmlFor="issue-category-note" className="block text-xs font-bold text-navy-900 mb-1.5">
+                        Describe the category (up to 60 characters)
+                      </label>
+                      <input
+                        id="issue-category-note"
+                        type="text"
+                        required
+                        value={publicCategoryNote}
+                        onChange={(e) => setPublicCategoryNote(e.target.value)}
+                        maxLength={60}
+                        placeholder="For example: Campus network"
+                        className="w-full bg-white border border-slate-300 focus:border-teal-600 rounded-lg px-3 py-2.5 text-base text-navy-900 outline-none"
+                      />
+                    </div>
                   )}
                   {reportingMode !== 'public' && privateCategory === 'other' && (
                     <div className="mt-3">

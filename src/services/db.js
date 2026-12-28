@@ -39,7 +39,7 @@ function requireDatabase() {
 function requireSignedIn(currentUser) {
   requireDatabase();
   if (!currentUser || !auth?.currentUser) {
-    throw new Error('Please sign in with your verified institutional account to do this.');
+    throw new Error('Please sign in with your institutional student account to do this.');
   }
 }
 
@@ -55,7 +55,7 @@ const byNewest = (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 
 // Firestore errors are shown as plain sentences. Raw codes are not shown to students.
 function friendlyError(err, fallback) {
   if (err?.code === 'permission-denied') {
-    return 'You do not have permission to do this. Check that your email is verified and try again.';
+    return 'Your account is not authorized to do this. Sign in with an eligible institutional student account and try again.';
   }
   if (err?.code === 'unavailable' || err?.code === 'deadline-exceeded') {
     return 'The server could not be reached. Check your connection and try again.';
@@ -129,12 +129,18 @@ export async function createPublicIssue(data, currentUser) {
   if (!cleanTitle || !cleanDescription) {
     throw new Error('Please provide a valid title and problem description.');
   }
+  const isOtherCategory = data.category === 'other';
+  const cleanCategoryNote = isOtherCategory ? sanitizeTitle(data.categoryNote, 60) : '';
+  if (isOtherCategory && !cleanCategoryNote) {
+    throw new Error('Please describe the category in up to 60 characters.');
+  }
 
   const now = new Date().toISOString();
   const issuePayload = {
     title: cleanTitle,
     description: cleanDescription,
     category: data.category || 'lab',
+    ...(isOtherCategory ? { categoryNote: cleanCategoryNote } : {}),
     lab: sanitizeRoomOrCode(data.lab || 'ECE Department Facility'),
     equipmentCode: sanitizeRoomOrCode(data.equipmentCode || 'GENERAL-ASSET').toUpperCase(),
     urgency: data.urgency || 'normal',
@@ -474,10 +480,6 @@ export async function createPrivateGrievance(data, currentUser) {
   if (!cleanTitle || !cleanMessage) {
     throw new Error('Please complete the title and message fields.');
   }
-  if (data.attachments && data.attachments.length > 0) {
-    throw new Error('Attachments are not available yet. Please submit the case without files.');
-  }
-
   const now = new Date().toISOString();
   const isAnonymous = Boolean(data.isAnonymous);
   const isOther = data.category === 'other';
@@ -489,6 +491,9 @@ export async function createPrivateGrievance(data, currentUser) {
 
   const caseRef = doc(collection(db, 'private_grievances'));
   const messageRef = doc(collection(db, 'private_grievances', caseRef.id, 'messages'));
+  if (data.attachments && data.attachments.length > 0) {
+    throw new Error('Attachments are not available yet. Please submit the case without files.');
+  }
 
   const casePayload = {
     title: cleanTitle,

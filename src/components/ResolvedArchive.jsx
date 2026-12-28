@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { subscribeArchivedIssues } from '../services/db';
 import IssueDetailsModal from './IssueDetailsModal';
+import { publicCategoryLabel } from '../config/categories';
 
 export default function ResolvedArchive({
   currentUser,
@@ -131,7 +132,7 @@ export default function ResolvedArchive({
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 ">
-                      {issue.category}
+                      {publicCategoryLabel(issue)}
                     </span>
                     <div className="closed-stamp">
                       CLOSED

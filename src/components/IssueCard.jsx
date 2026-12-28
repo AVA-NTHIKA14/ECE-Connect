@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import StatusTracker from './StatusTracker';
 import { isRepresentativeUser } from '../services/auth';
+import { publicCategoryLabel } from '../config/categories';
 
 export default function IssueCard({
   issue,
@@ -41,14 +42,14 @@ export default function IssueCard({
   return (
     <article
       aria-labelledby={`issue-card-title-${issue.id}`}
-      className="noticeboard-card p-5 sm:p-6 text-left flex flex-col justify-between group transition-all duration-200 border border-slate-200"
+      className="noticeboard-card p-5 sm:p-6 text-left flex flex-col justify-between group transition-colors duration-150 border border-slate-200"
     >
       <div>
         {/* Top Metadata Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5 pt-1">
           <div className="flex flex-wrap items-center gap-2">
             {/* Category Tag with dedicated Lucide Icon */}
-            <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5">
+            <span className="text-[12px] font-medium px-2 py-1 rounded-md bg-slate-50 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5">
               {issue.category === 'lab' && (
                 <>
                   <FlaskConical className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
@@ -73,6 +74,7 @@ export default function IssueCard({
                   <span>KTU Academics</span>
                 </>
               )}
+              {issue.category === 'other' && <span>{publicCategoryLabel(issue)}</span>}
             </span>
 
             {/* Location */}
@@ -85,19 +87,19 @@ export default function IssueCard({
           {/* Urgency Badge with Lucide Icon */}
           <div>
             {issue.urgency === 'critical' && (
-              <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1.5 shadow-xs">
+              <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
                 <span>Critical</span>
               </span>
             )}
             {issue.urgency === 'elevated' && (
-              <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1.5">
+              <span className="text-[12px] font-medium px-2 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                 <span>Elevated</span>
               </span>
             )}
             {issue.urgency === 'normal' && (
-              <span className="text-[12px] text-slate-600 px-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200 flex items-center gap-1.5">
+              <span className="text-[12px] text-slate-600 px-2 py-1 rounded-md bg-white border border-slate-200 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 <span>Normal</span>
               </span>
@@ -117,12 +119,12 @@ export default function IssueCard({
             }
           }}
         >
-          <h3 id={`issue-card-title-${issue.id}`} className="text-[18px] sm:text-[19px] font-bold text-navy-900 tracking-tight leading-snug mb-2 group-hover/title:text-teal-700 transition-colors">
+          <h3 id={`issue-card-title-${issue.id}`} className="text-[18px] sm:text-[19px] font-semibold text-navy-900 tracking-tight leading-snug mb-2 group-hover/title:text-teal-700 transition-colors">
             {issue.title}
           </h3>
 
           {/* Body Text (minimum 16px / 1rem) */}
-          <p className="text-base text-slate-800 leading-relaxed font-normal mb-4 line-clamp-3">
+          <p className="text-[14px] text-slate-600 leading-relaxed font-normal mb-4 line-clamp-3">
             {issue.description}
           </p>
         </div>

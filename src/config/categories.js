@@ -7,6 +7,20 @@ export const PRIVATE_CATEGORY_LABELS = {
   personal: 'Personal Student Welfare & Support'
 };
 
+export const PUBLIC_CATEGORY_LABELS = {
+  lab: 'Laboratory Equipment',
+  classroom: 'Classroom AV / Projector',
+  facility: 'Department Facility / Power',
+  academics: 'KTU Academics / Timetable'
+};
+
+export function publicCategoryLabel(item) {
+  if (item?.category === 'other') {
+    return item.categoryNote ? `Other: ${item.categoryNote}` : 'Other';
+  }
+  return PUBLIC_CATEGORY_LABELS[item?.category] || item?.category || '';
+}
+
 export function privateCategoryLabel(item) {
   if (item?.category === 'other') return item.categoryNote || 'Other';
   return PRIVATE_CATEGORY_LABELS[item?.category] || item?.category || '';

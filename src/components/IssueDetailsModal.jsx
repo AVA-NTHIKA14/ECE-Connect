@@ -19,6 +19,7 @@ import {
 import StatusTracker from './StatusTracker';
 import { subscribeComments, addPublicComment } from '../services/db';
 import { sanitizeMultiline } from '../utils/security';
+import { publicCategoryLabel } from '../config/categories';
 
 export default function IssueDetailsModal({
   isOpen,
@@ -96,7 +97,7 @@ export default function IssueDetailsModal({
                 {issue.category === 'classroom' && <Tv className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
                 {issue.category === 'facility' && <Building2 className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />}
                 {issue.category === 'academics' && <GraduationCap className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />}
-                <span>{issue.category}</span>
+                <span>{publicCategoryLabel(issue)}</span>
               </span>
               <span className="text-sm text-slate-600 flex items-center gap-1 font-medium">
                 <Building2 className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />

@@ -75,18 +75,9 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setIsLoading(true);
     try {
       const user = await signInUser(normalized, password);
-      if (!user.emailVerified) {
-        setUnverifiedUser(user);
-        setAuthMode('verify_pending');
-        setIsLoading(false);
-        return;
-      }
-
-      setSuccessMessage('Student authentication successful! Welcome to ECE Connect.');
-      setTimeout(() => {
-        if (onAuthSuccess) onAuthSuccess(user);
-        handleClose();
-      }, 600);
+      setSuccessMessage('Signed in. You can submit a confidential grievance now.');
+      if (onAuthSuccess) onAuthSuccess(user);
+      handleClose();
     } catch (err) {
       let msg = err.message || 'Authentication failed. Please check your credentials.';
       if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
@@ -132,9 +123,9 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setIsLoading(true);
     try {
       const user = await signUpStudent(normalized, password, fullName.trim());
-      setUnverifiedUser(user);
-      setAuthMode('verify_pending');
-      setSuccessMessage('Account created! A verification link has been dispatched to your institutional inbox.');
+      setSuccessMessage('Account created. You can submit a confidential grievance now.');
+      if (onAuthSuccess) onAuthSuccess(user);
+      handleClose();
     } catch (err) {
       let msg = err.message || 'Registration failed.';
       if (err.code === 'auth/email-already-in-use') {

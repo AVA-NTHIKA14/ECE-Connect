@@ -19,6 +19,11 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+firestore-debug.log
+ui-debug.log
+
+# Firebase CLI and emulator cache
+.firebase/
 
 # Editor & OS
 .vscode
@@ -33,11 +38,6 @@ scripts/keys/
 *serviceAccount*.json
 *adminsdk*.json
 service-account*.json
-
-# Firebase emulator logs
-firestore-debug.log
-firebase-debug.log
-ui-debug.log
-
-# Firebase CLI cache
-.firebase/
+# Markdown files for agents
+ECE Connect code review.md
+SECURITY.md

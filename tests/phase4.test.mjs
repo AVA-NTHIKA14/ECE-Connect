@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { sanitizeTitle, sanitizeMultiline, sanitizeRoomOrCode } from '../src/utils/security.js';
 import { BATCHES, DEFAULT_BATCH, describeBatches } from '../src/config/academic.js';
+import { publicCategoryLabel } from '../src/config/categories.js';
+import { LAB_FACILITIES } from '../src/data/mockData.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -35,6 +37,29 @@ test('room/code input is restricted to a safe character set', () => {
   const out = sanitizeRoomOrCode('Lab 2/B (rack #3)');
   assert.match(out, /^[a-zA-Z0-9\s\-().,/]*$/);
   assert.ok(out.includes('Lab 2/B'));
+});
+
+test('public Other categories display the submitted category note', () => {
+  assert.equal(publicCategoryLabel({ category: 'other', categoryNote: 'Campus network' }), 'Other: Campus network');
+  assert.equal(publicCategoryLabel({ category: 'other' }), 'Other');
+});
+
+test('facility choices include the requested classrooms and department spaces', () => {
+  const names = LAB_FACILITIES.map(({ name }) => name);
+  assert.deepEqual(names, [
+    '1st Year EC Classroom',
+    '2nd Year EC Classroom',
+    '3rd Year EC Classroom',
+    '4th Year EC Classroom',
+    'Basic Electronics Lab',
+    'Digital System Lab',
+    'Analog System Lab',
+    'Advanced Communication Lab',
+    'Software Lab',
+    'Project Lab',
+    'Seminar Lab',
+    'Department Library'
+  ]);
 });
 
 test('tag-stripping helpers are gone from the security module', () => {

@@ -122,8 +122,8 @@ export default function ConfidentialVault({
       setIsSending(true);
       await sendGrievanceMessage(activeGrievance.id, cleaned, currentUser);
       setChatInput('');
-    } catch {
-      setChatError('Could not send message. Please verify authorization and try again.');
+    } catch (err) {
+      setChatError(err.message || 'Could not send message. Please verify authorization and try again.');
     } finally {
       setIsSending(false);
     }
@@ -456,7 +456,6 @@ export default function ConfidentialVault({
                     }
                     className="flex-1 bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 rounded-lg px-4 py-2.5 text-base text-navy-900 placeholder-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   />
-
                   <button
                     type="submit"
                     disabled={!chatInput.trim() || isSending || isCaseClosed}
